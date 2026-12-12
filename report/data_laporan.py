@@ -112,8 +112,8 @@ def _data_proyek(paket: Paket) -> dict[str, Any]:
         ["L_max (m)", f"{r['l_max_m']:g}", "Ps.8.6"],
         ["Bentang ekuivalen L_E (m)", f"{r['le_m']:.4f}", "Ps.8.6"],
         ["Faktor beban dinamis FBD", f"{r['fbd']:.0%} (hanya untuk BGT)", "Ps.8.6"],
-        ["Lebar bersih (mm)", f"{p.geometri.lebar_bersih_mm:g}", "-"],
-        ["Lebar trotoar (mm)", f"{p.geometri.lebar_trotoar_mm:g}", "-"],
+        ["Lebar bersih (m)", f"{p.geometri.lebar_bersih_m:g}", "Tabel 11"],
+        ["Lebar trotoar per sisi (m)", f"{p.geometri.lebar_trotoar_m:g}", "-"],
         ["Median", _ya(p.geometri.median), "Tabel 11"],
         [
             "Jumlah lajur (Tabel 11)",

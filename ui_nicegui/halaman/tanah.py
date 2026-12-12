@@ -41,12 +41,29 @@ from ui_nicegui import komponen as k
 from ui_nicegui import shell
 from ui_nicegui.state import SESI, GagalUbah
 
-#: Pilihan tampilan gambar beban (bukan bagian proyek).
-PILIHAN: dict[str, str] = {"varian": "A", "keadaan": "nominal"}
-#: Gambar beban dipisah menjadi elemen dinding dan telapak.
-PISAH: dict[str, bool] = {"aktif": False}
-#: Elevasi penanda (m dari dasar fondasi) yang diklik atau diketik pada gambar beban.
-PROBE: dict[str, float | None] = {"elevasi": None}
+#: Pilihan tampilan halaman (bukan bagian proyek), disimpan per tab/jendela:
+#:
+#: - ``varian``, ``keadaan``: gambar beban yang ditampilkan;
+#: - ``pisah``: gambar beban dipisah menjadi elemen dinding dan telapak;
+#: - ``elevasi``: penanda (m dari dasar fondasi) yang diklik atau diketik;
+#: - ``galat``: pesan penolakan validasi per field, ditampilkan di bawah isiannya;
+#: - ``isian``: elemen isian per field, diselaraskan bila nilainya diubah dari
+#:   tempat lain (mis. klik Tabel 6 mengisi delta);
+#: - ``kontrol``: elemen kontrol gambar beban yang dibangun sekali per halaman.
+BAWAAN = {
+    "varian": "A",
+    "keadaan": "nominal",
+    "pisah": False,
+    "elevasi": None,
+    "galat": {},
+    "isian": {},
+    "kontrol": {},
+}
+
+
+def _st() -> dict[str, Any]:
+    return k.state_halaman("tanah", BAWAAN)
+
 
 #: Skrip probe gambar beban: tooltip dan garis bantu mengikuti mouse (dihitung di
 #: browser dari atribut data-probe), klik mengirim elevasi ke server.
@@ -127,12 +144,6 @@ SKRIP_PROBE = """<script>
   });
 })();
 </script>"""
-#: Pesan penolakan validasi per field, ditampilkan di bawah isiannya.
-GALAT: dict[str, str] = {}
-#: Elemen isian per field, diselaraskan bila nilainya diubah dari tempat lain
-#: (mis. klik Tabel 6 mengisi delta).
-ISIAN: dict[str, Any] = {}
-
 #: Keterangan rentang sah di bawah isian (abu-abu bila tidak ada peringatan).
 BANTUAN = {
     "tebal_dinding_m": "di dasar dinding, tepat di atas telapak",
@@ -170,8 +181,7 @@ def _palet() -> Any:
 
 
 def _responsif(svg: str) -> str:
-    """SVG mengikuti lebar kartu; ukuran tetapnya tetap dipakai laporan PDF."""
-    return svg.replace("<svg ", "<svg style='width:100%;height:auto;max-width:900px' ", 1)
+    return k.responsif(svg)
 
 
 # ---------------------------------------------------------------------------
@@ -187,10 +197,10 @@ def _simpan(**nilai: Any) -> None:
             pesan = pesan.removeprefix(f"{field}: ")
         pesan = pesan.removeprefix("Value error, ")
         for field in nilai:
-            GALAT[field] = pesan
+            _st()["galat"][field] = pesan
     else:
         for field in nilai:
-            GALAT.pop(field, None)
+            _st()["galat"].pop(field, None)
     _info.refresh()
 
 
@@ -199,7 +209,7 @@ def _tulis(field: str) -> Any:
         nilai = getattr(e, "value", e)
         if nilai is None or nilai == "":
             return
-        if nilai == getattr(SESI.proyek.tekanan_tanah, field) and field not in GALAT:
+        if nilai == getattr(SESI.proyek.tekanan_tanah, field) and field not in _st()["galat"]:
             return
         _simpan(**{field: nilai})
 
@@ -209,12 +219,12 @@ def _tulis(field: str) -> Any:
 @ui.refreshable
 def _info(field: str) -> None:
     """Penolakan (merah), peringatan (kuning), atau keterangan (abu-abu)."""
-    if field in GALAT:
+    if field in _st()["galat"]:
         with (
             ui.row().classes("items-start gap-1 no-wrap text-negative").mark(f"tanah-galat-{field}")
         ):
             ui.icon("error", size="xs").classes("mt-[2px]")
-            ui.label(GALAT[field]).classes("text-xs")
+            ui.label(_st()["galat"][field]).classes("text-xs")
         return
     pesan = _hasil_hitung().peringatan_field.get(field, [])
     for teks in pesan:
@@ -240,7 +250,7 @@ def _angka(field: str, label: str, suffix: str = "", **opsi: Any) -> ui.number:
             .mark(f"tanah-{field}")
         )
         _info(field)
-    ISIAN[field] = isian
+    _st()["isian"][field] = isian
     return isian
 
 
@@ -255,7 +265,7 @@ def _pilihan(field: str, opsi: dict[str, str], label: str, **lain: Any) -> ui.se
             .mark(f"tanah-{field}")
         )
         _info(field)
-    ISIAN[field] = pilih
+    _st()["isian"][field] = pilih
     return pilih
 
 
@@ -266,7 +276,7 @@ def _nyalakan(e: Any) -> None:
 
 def _muka_air(e: Any) -> None:
     nilai = None if e.value is None or e.value == "" else float(e.value)
-    if nilai != SESI.proyek.tekanan_tanah.muka_air_m or "muka_air_m" in GALAT:
+    if nilai != SESI.proyek.tekanan_tanah.muka_air_m or "muka_air_m" in _st()["galat"]:
         _simpan(muka_air_m=nilai)
 
 
@@ -286,8 +296,8 @@ def pakai_tabel_6(kunci: str | None) -> None:
 def _sinkron() -> None:
     """Samakan isian dengan proyek (kecuali yang sedang ditolak validasi)."""
     t = SESI.proyek.tekanan_tanah
-    for field, isian in ISIAN.items():
-        if field in GALAT or isian.is_deleted:
+    for field, isian in _st()["isian"].items():
+        if field in _st()["galat"] or isian.is_deleted:
             continue
         nilai = getattr(t, field)
         if field == "material_geser":
@@ -353,86 +363,129 @@ def _geometri() -> None:
 
 def _ubah_pilihan(kunci: str) -> Any:
     def tulis(e: Any) -> None:
-        PILIHAN[kunci] = e.value
+        _st()[kunci] = e.value
         _beban.refresh()
 
     return tulis
 
 
-@ui.refreshable
-def _beban() -> None:
-    p = SESI.proyek
+def _kontrol_beban() -> None:
+    """Kontrol gambar beban, dibangun sekali per halaman.
+
+    Tidak ikut di-refresh saat proyek berubah sehingga panel tips yang terbuka,
+    fokus, dan nilai isian tetap; :func:`_selaraskan_kontrol` memperbarui
+    opsinya di tempat.
+    """
+    st = _st()
+    kontrol: dict[str, Any] = {}
+    lateral = [h.varian for h in _hasil_hitung().varian if h.sisi == "belakang"]
+    if lateral and st["varian"] not in lateral:
+        st["varian"] = lateral[0]
+    opsi = {v: ("Aktif (A)" if v == "A" else "Diam (D)") for v in lateral} or {"A": "Aktif (A)"}
+    with ui.column().classes("w-full gap-2") as wadah:
+        with ui.row().classes("items-center gap-4"):
+            kontrol["varian"] = (
+                ui.toggle(opsi, value=st["varian"] if st["varian"] in opsi else None)
+                .props("dense no-caps")
+                .on_value_change(_ubah_pilihan("varian"))
+                .mark("tanah-varian")
+            )
+            ui.select(KEADAAN, value=st["keadaan"], label="Nilai").props("outlined dense").classes(
+                "min-w-[220px]"
+            ).on_value_change(_ubah_pilihan("keadaan"))
+            ui.switch("Pisahkan dinding dan telapak (2 elemen)", value=st["pisah"]).on_value_change(
+                _ubah_pisah
+            ).mark("tanah-pisah").tooltip(
+                "Resultan dibagi di puncak telapak: bagian dinding dan bagian telapak, "
+                "dengan lengan dari dasar fondasi dan dari dasar elemennya sendiri"
+            )
+        with ui.element("div").classes("w-full") as kontrol["tips"]:
+            k.tips_aktif_diam()
+        with ui.row().classes("items-center gap-2"):
+            isian = (
+                ui.number(
+                    "Elevasi (m dari dasar)",
+                    value=st["elevasi"],
+                    min=0,
+                    step=0.1,
+                    format="%.2f",
+                )
+                .props("outlined dense clearable")
+                .classes("w-48")
+                .mark("tanah-elevasi")
+            )
+            isian.on("keydown.enter", lambda: _pakai_elevasi(isian.value))
+            isian.on("blur", lambda: _pakai_elevasi(isian.value))
+            isian.on("clear", lambda: _pakai_elevasi(None))
+            kontrol["elevasi"] = isian
+            ui.label(
+                "Arahkan mouse ke gambar untuk melihat nilai pada ketinggian itu; klik untuk "
+                "menyematkan, atau ketik elevasinya."
+            ).classes("text-xs opacity-60")
+    kontrol["wadah"] = wadah
+    st["kontrol"] = kontrol
+    _selaraskan_kontrol()
+    SESI.dengar_untuk(wadah, _selaraskan_kontrol)
+
+
+def _selaraskan_kontrol() -> None:
+    """Samakan opsi kontrol dengan proyek tanpa membangun ulang elemennya."""
+    st = _st()
+    kontrol = st["kontrol"]
+    if not kontrol:
+        return
     hasil = _hasil_hitung()
     lateral = [h.varian for h in hasil.varian if h.sisi == "belakang"]
+    if lateral and st["varian"] not in lateral:
+        st["varian"] = lateral[0]
+    toggle = kontrol["varian"]
+    opsi = {v: ("Aktif (A)" if v == "A" else "Diam (D)") for v in lateral}
+    if opsi and toggle.options != opsi:
+        toggle.set_options(opsi, value=st["varian"])
+    toggle.set_visibility(bool(lateral))
+    kontrol["tips"].set_visibility(bool(lateral))
+    kontrol["wadah"].set_visibility(bool(hasil.varian))
+    t = SESI.proyek.tekanan_tanah
+    puncak = max(t.tinggi_m, t.tinggi_pasif_m)
+    kontrol["elevasi"].props(f"max={puncak:g}")
+    if st["elevasi"] is not None and not 0.0 <= st["elevasi"] <= puncak:
+        st["elevasi"] = None
+        kontrol["elevasi"].value = None
+
+
+@ui.refreshable
+def _beban() -> None:
+    """Gambar beban, panel nilai pada elevasi, dan tabel per elemen."""
+    p = SESI.proyek
+    hasil = _hasil_hitung()
     if not hasil.varian:
         ui.label("Belum ada varian yang dapat dihitung.").classes("text-sm opacity-70")
         return
-    if lateral and PILIHAN["varian"] not in lateral:
-        PILIHAN["varian"] = lateral[0]
-    with ui.row().classes("items-center gap-4"):
-        if lateral:
-            ui.toggle(
-                {v: ("Aktif (A)" if v == "A" else "Diam (D)") for v in lateral},
-                value=PILIHAN["varian"],
-            ).props("dense no-caps").on_value_change(_ubah_pilihan("varian"))
-        ui.select(KEADAAN, value=PILIHAN["keadaan"], label="Nilai").props("outlined dense").classes(
-            "min-w-[220px]"
-        ).on_value_change(_ubah_pilihan("keadaan"))
-        ui.switch("Pisahkan dinding dan telapak (2 elemen)", value=PISAH["aktif"]).on_value_change(
-            _ubah_pisah
-        ).mark("tanah-pisah").tooltip(
-            "Resultan dibagi di puncak telapak: bagian dinding dan bagian telapak, "
-            "dengan lengan dari dasar fondasi dan dari dasar elemennya sendiri"
-        )
-    if lateral:
-        k.tips_aktif_diam()
+    st = _st()
+    _selaraskan_kontrol()
     t = p.tekanan_tanah
-    puncak = max(t.tinggi_m, t.tinggi_pasif_m)
-    if PROBE["elevasi"] is not None and not 0.0 <= PROBE["elevasi"] <= puncak:
-        PROBE["elevasi"] = None
-    with ui.row().classes("items-center gap-2"):
-        isian = (
-            ui.number(
-                "Elevasi (m dari dasar)",
-                value=PROBE["elevasi"],
-                min=0,
-                max=puncak,
-                step=0.1,
-                format="%.2f",
-            )
-            .props("outlined dense clearable")
-            .classes("w-48")
-            .mark("tanah-elevasi")
-        )
-        isian.on("keydown.enter", lambda: _pakai_elevasi(isian.value))
-        isian.on("blur", lambda: _pakai_elevasi(isian.value))
-        isian.on("clear", lambda: _pakai_elevasi(None))
-        ui.label(
-            "Arahkan mouse ke gambar untuk melihat nilai pada ketinggian itu; klik untuk "
-            "menyematkan, atau ketik elevasinya."
-        ).classes("text-xs opacity-60")
-    pisah = PISAH["aktif"]
+    pisah = st["pisah"]
     ui.html(
         _responsif(
             svg_beban(
                 p,
-                PILIHAN["varian"],
-                PILIHAN["keadaan"],
+                st["varian"],
+                st["keadaan"],
                 _palet(),
                 hasil,
                 pisah=pisah,
                 interaktif=True,
-                penanda_m=PROBE["elevasi"],
+                penanda_m=st["elevasi"],
             )
         ),
         sanitize=False,
     ).classes("w-full").mark("tanah-beban")
-    if PROBE["elevasi"] is not None:
-        _panel_probe(PROBE["elevasi"], hasil)
+    if st["elevasi"] is not None:
+        _panel_probe(st["elevasi"], hasil)
     if not pisah:
         return
     ui.label(
-        f"Beban per elemen ({KEADAAN[PILIHAN['keadaan']].lower()}). Dinding: elevasi "
+        f"Beban per elemen ({KEADAAN[st['keadaan']].lower()}). Dinding: elevasi "
         f"{angka(t.tebal_telapak_m, 2)} - {angka(t.tinggi_m, 2)} m dari dasar fondasi; "
         f"telapak: 0 - {angka(t.tebal_telapak_m, 2)} m. p × B adalah beban garis sepanjang "
         "tinggi elemen untuk lebar tinjau B; lengan lokal diukur dari dasar elemen."
@@ -452,17 +505,21 @@ def _beban() -> None:
             "Lengan dari dasar (m)": round(r["lengan_dasar_m"], 3),
             "Lengan lokal (m)": round(r["lengan_lokal_m"], 3),
         }
-        for r in segmen_lateral(p, PILIHAN["keadaan"], hasil)
-        if r["varian"] in (PILIHAN["varian"], "P")
+        for r in segmen_lateral(p, st["keadaan"], hasil)
+        if r["varian"] in (st["varian"], "P")
     ]
     k.tabel(baris, tinggi="h-64").mark("tanah-segmen")
 
 
 def _pakai_elevasi(nilai: Any) -> None:
+    st = _st()
     baru = None if nilai is None or nilai == "" else round(float(nilai), 3)
-    if baru == PROBE["elevasi"]:
+    isian = st["kontrol"].get("elevasi")
+    if isian is not None and isian.value != baru:
+        isian.value = baru
+    if baru == st["elevasi"]:
         return
-    PROBE["elevasi"] = baru
+    st["elevasi"] = baru
     _beban.refresh()
 
 
@@ -473,8 +530,8 @@ def _klik_probe(e: Any) -> None:
 def _panel_probe(elevasi: float, hasil: HasilTanah) -> None:
     """Nilai pada elevasi penanda: tekanan per komponen dan gaya di atas potongan."""
     p = SESI.proyek
-    keadaan = PILIHAN["keadaan"]
-    data = nilai_di_elevasi(p, elevasi, PILIHAN["varian"], keadaan, hasil)
+    keadaan = _st()["keadaan"]
+    data = nilai_di_elevasi(p, elevasi, _st()["varian"], keadaan, hasil)
     with ui.card().classes("w-full q-pa-sm").props("flat bordered").mark("tanah-probe"):
         with ui.row().classes("items-center w-full"):
             ui.label(
@@ -529,7 +586,7 @@ def _panel_probe(elevasi: float, hasil: HasilTanah) -> None:
 
 
 def _ubah_pisah(e: Any) -> None:
-    PISAH["aktif"] = bool(e.value)
+    _st()["pisah"] = bool(e.value)
     _beban.refresh()
 
 
@@ -805,7 +862,7 @@ def _hasil() -> None:
             ui.label(f"{hv.label}: {hv.catatan}").classes("text-xs opacity-60")
 
     # Diagram tekanan per kedalaman, varian yang dipilih.
-    terpilih = hasil.ambil(PILIHAN["varian"]) or next(
+    terpilih = hasil.ambil(_st()["varian"]) or next(
         (h for h in hasil.varian if h.sisi == "belakang"), None
     )
     if terpilih is None:
@@ -857,8 +914,10 @@ def halaman() -> None:
         "Beban akibat tekanan tanah (TA) pada kepala jembatan - SNI 1725 Ps.7.4",
         "landscape",
     )
-    GALAT.clear()
-    ISIAN.clear()
+    st = _st()
+    st["galat"].clear()
+    st["isian"].clear()
+    st["kontrol"] = {}
     ui.add_head_html(SKRIP_PROBE)
     ui.on("tanah_probe", _klik_probe)
     p = SESI.proyek
@@ -899,7 +958,7 @@ def halaman() -> None:
                     kunci: f"{v['label']} ({_rentang(v['delta_deg'])}°)"
                     for kunci, v in data_tanah()["tabel_6"].items()
                 }
-                ISIAN["material_geser"] = (
+                _st()["isian"]["material_geser"] = (
                     ui.select(
                         tabel_6,
                         label="Sudut geser dinding dari Tabel 6 (opsional)",
@@ -952,7 +1011,7 @@ def halaman() -> None:
             with k.kartu("Air dan tanah pasif", "water", "Ps.7.4.2, 7.4.4.8, Gambar 2 - 3"):
                 with ui.row().classes("w-full gap-3 items-start"):
                     with ui.column().classes("flex-1 min-w-[200px] gap-0"):
-                        ISIAN["muka_air_m"] = (
+                        _st()["isian"]["muka_air_m"] = (
                             ui.number(
                                 "Muka air dari dasar (kosong = kering)",
                                 value=t.muka_air_m,
@@ -1014,6 +1073,7 @@ def halaman() -> None:
                     k.rumus(kunci)
 
     with k.kartu("Beban pada kepala jembatan", "south_west", "diagram tekanan dan resultan"):
+        _kontrol_beban()
         _beban()
     with k.kartu("Rekap gaya per varian", "table_chart", "Tabel 5"):
         _hasil()

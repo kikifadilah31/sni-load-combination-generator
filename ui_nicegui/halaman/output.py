@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from nicegui import ui
 
@@ -11,9 +12,14 @@ from ui_nicegui import shell
 from ui_nicegui.state import SESI
 
 IKON_BERKAS = {".mct": "integration_instructions", ".csv": "table_view", ".pdf": "picture_as_pdf"}
-FILTER = {"tingkat": "semua"}
 #: Berkas yang sedang dipratinjau dan kata kuncinya (bertahan selama sesi).
-PRATINJAU: dict[str, str] = {"berkas": "", "cari": ""}
+
+
+def _st() -> dict[str, Any]:
+    """Pilihan tampilan halaman per tab: filter temuan dan berkas yang dipratinjau."""
+    return k.state_halaman("output", {"tingkat": "semua", "berkas": "", "cari": "", "kunci": None})
+
+
 BARIS_PRATINJAU = 400
 
 
@@ -39,7 +45,7 @@ def _isi_berkas() -> None:
     paket = SESI.paket
     if paket is None:
         return
-    nama = PRATINJAU["berkas"]
+    nama = _st()["berkas"]
     isi = paket.berkas.get(nama)
     if isi is None:
         return
@@ -48,7 +54,7 @@ def _isi_berkas() -> None:
             f"{nama} adalah berkas biner ({len(isi):,} byte) - simpan untuk membukanya."
         ).classes("text-sm opacity-70")
         return
-    teks, ket = teks_pratinjau(isi, PRATINJAU["cari"])
+    teks, ket = teks_pratinjau(isi, _st()["cari"])
     ui.label(ket).classes("text-xs opacity-70")
     with ui.scroll_area().classes("w-full h-[420px] rounded-lg border border-gray-500/30"):
         ui.label(teks).classes("font-mono text-xs whitespace-pre")
@@ -59,18 +65,18 @@ def _pratinjau_berkas() -> None:
     if paket is None:
         return
     teks = [n for n, v in paket.berkas.items() if isinstance(v, str)]
-    if PRATINJAU["berkas"] not in paket.berkas:
-        PRATINJAU["berkas"] = teks[0] if teks else ""
+    if _st()["berkas"] not in paket.berkas:
+        _st()["berkas"] = teks[0] if teks else ""
     with ui.row().classes("w-full gap-3 no-wrap"):
-        ui.select(list(paket.berkas), label="Berkas", value=PRATINJAU["berkas"] or None).props(
+        ui.select(list(paket.berkas), label="Berkas", value=_st()["berkas"] or None).props(
             "outlined dense"
         ).classes("w-72").on_value_change(
-            lambda e: (PRATINJAU.update(berkas=e.value or ""), _isi_berkas.refresh())
+            lambda e: (_st().update(berkas=e.value or ""), _isi_berkas.refresh())
         )
         ui.input(
-            "Cari di dalam berkas", value=PRATINJAU["cari"], placeholder="mis. K1_L3 atau EQ_X_000"
+            "Cari di dalam berkas", value=_st()["cari"], placeholder="mis. K1_L3 atau EQ_X_000"
         ).props("outlined dense clearable debounce=400").classes("flex-1").on_value_change(
-            lambda e: (PRATINJAU.update(cari=e.value or ""), _isi_berkas.refresh())
+            lambda e: (_st().update(cari=e.value or ""), _isi_berkas.refresh())
         )
     _isi_berkas()
 
@@ -114,45 +120,74 @@ def _gaya(aktif: bool) -> str:
     return "unelevated" if aktif else "outline"
 
 
-@ui.refreshable
-def _validasi() -> None:
+def _baris_temuan(tingkat: str) -> list[dict[str, Any]]:
     paket = SESI.paket
-    assert paket is not None
-    temuan = paket.laporan.temuan
-    tingkat = FILTER["tingkat"]
-    with ui.row().classes("items-center gap-2"):
-        for nilai, label, warna in (
-            ("semua", f"Semua ({len(temuan)})", "primary"),
-            ("error", f"Error ({len(paket.laporan.error)})", "negative"),
-            ("warning", f"Peringatan ({len(paket.laporan.warning)})", "warning"),
-            ("info", f"Info ({len(paket.laporan.info)})", "info"),
-        ):
-            ui.button(
-                label, on_click=lambda n=nilai: (FILTER.update(tingkat=n), _validasi.refresh())
-            ).props(f"no-caps dense rounded {_gaya(tingkat == nilai)} color={warna}")
-    baris = [
+    if paket is None:
+        return []
+    return [
         {"Kode": t.kode, "Tingkat": t.tingkat, "Lokasi": t.lokasi, "Pesan": t.pesan}
-        for t in temuan
+        for t in paket.laporan.temuan
         if tingkat == "semua" or t.tingkat == tingkat
     ]
-    if not baris:
-        with ui.row().classes("items-center gap-2 text-positive py-2"):
-            ui.icon("verified")
-            ui.label("Tidak ada temuan.")
-        return
-    ui.aggrid(
-        {
-            "columnDefs": [
-                {"field": "Kode", "width": 90},
-                {"field": "Tingkat", "width": 100},
-                {"field": "Lokasi", "width": 180},
-                {"field": "Pesan", "flex": 1, "wrapText": True, "autoHeight": True},
-            ],
-            "rowData": baris,
-            "defaultColDef": {"sortable": True, "resizable": True},
-        },
-        auto_size_columns=False,
-    ).classes("w-full h-72")
+
+
+def _validasi() -> None:
+    """Tombol filter dan tabel temuan.
+
+    Mengganti filter hanya mengganti baris tabel, jadi urutan dan lebar kolom
+    pengguna tetap.
+    """
+    paket = SESI.paket
+    assert paket is not None
+    st = _st()
+    lap = paket.laporan
+    tombol: dict[str, Any] = {}
+    with ui.row().classes("items-center gap-2"):
+        for nilai, label, warna in (
+            ("semua", f"Semua ({len(lap.temuan)})", "primary"),
+            ("error", f"Error ({len(lap.error)})", "negative"),
+            ("warning", f"Peringatan ({len(lap.warning)})", "warning"),
+            ("info", f"Info ({len(lap.info)})", "info"),
+        ):
+            tombol[nilai] = (
+                ui.button(label, on_click=lambda n=nilai: pilih(n))
+                .props(f"no-caps dense rounded color={warna}")
+                .mark(f"filter-{nilai}")
+            )
+    with ui.row().classes("items-center gap-2 text-positive py-2") as kosong:
+        ui.icon("verified")
+        ui.label("Tidak ada temuan.")
+    grid = (
+        ui.aggrid(
+            {
+                "columnDefs": [
+                    {"field": "Kode", "width": 90},
+                    {"field": "Tingkat", "width": 100},
+                    {"field": "Lokasi", "width": 180},
+                    {"field": "Pesan", "flex": 1, "wrapText": True, "autoHeight": True},
+                ],
+                "rowData": [],
+                "defaultColDef": {"sortable": True, "resizable": True},
+            },
+            auto_size_columns=False,
+        )
+        .classes("w-full h-72")
+        .mark("tabel-temuan")
+    )
+
+    def pilih(tingkat: str) -> None:
+        st["tingkat"] = tingkat
+        for nilai, b in tombol.items():
+            b.props(remove="unelevated outline")
+            b.props(_gaya(nilai == tingkat))
+        baris = _baris_temuan(tingkat)
+        kosong.set_visibility(not baris)
+        grid.set_visibility(bool(baris))
+        if grid.options.get("rowData") != baris:
+            grid.options["rowData"] = baris
+            grid.update()
+
+    pilih(st["tingkat"])
 
 
 @ui.refreshable
@@ -245,7 +280,25 @@ def _isi() -> None:
             ).style("height: 78vh")
 
 
+def _kunci_isi() -> tuple[int, bool]:
+    return id(SESI.paket), SESI.paket_sesuai
+
+
 def halaman() -> None:
     k.judul_halaman("Output", "Validasi, berkas MCT / CSV, dan laporan PDF", "inventory_2")
     _isi()
-    SESI.dengar(_isi.refresh)
+    st = _st()
+    st["kunci"] = _kunci_isi()
+
+    @ui.refreshable
+    def _penjaga() -> None:
+        # Isi halaman (termasuk pratinjau PDF) hanya dibangun ulang bila hasil
+        # generate atau kecocokannya dengan input berubah, bukan pada setiap
+        # perubahan lain (mis. ganti tema atau simpan proyek).
+        kunci = _kunci_isi()
+        if kunci != st["kunci"]:
+            st["kunci"] = kunci
+            _isi.refresh()
+
+    _penjaga()
+    SESI.dengar(_penjaga.refresh)

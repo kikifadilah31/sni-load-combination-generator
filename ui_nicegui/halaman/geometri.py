@@ -8,7 +8,10 @@ from nicegui import ui
 
 from core.label import LABEL_KEPENTINGAN, LABEL_KONDISI_MA, LABEL_MATERIAL, LABEL_TIPE
 from core.loads.lane_d import ringkas_geometri
+from report.geometri_svg import svg_potongan_melintang
+from report.tanah_svg import GELAP, TERANG
 from ui_nicegui import komponen as k
+from ui_nicegui import shell
 from ui_nicegui.state import SESI
 
 
@@ -37,6 +40,20 @@ def _turunan() -> None:
             f"Tabel 11: {r['keterangan_lajur']}",
             "view_week",
         )
+
+
+def _svg_potongan() -> str:
+    p = SESI.proyek
+    try:
+        r = ringkas_geometri(p.geometri, p.material)
+        n, ket = int(r["jumlah_lajur"]), str(r["keterangan_lajur"])
+    except ValueError:
+        n, ket = 1, "-"
+    pal = GELAP if shell.gelap() else TERANG
+    svg = svg_potongan_melintang(
+        p.geometri, n, ket, pal, override=p.geometri.jumlah_lajur_override is not None
+    )
+    return k.responsif(svg)
 
 
 def _override_lajur() -> None:
@@ -169,40 +186,58 @@ def halaman() -> None:
                 ).on_value_change(k.perbarui("geometri", "tipe"))
                 _editor_bentang()
 
-            with k.kartu("Lebar lantai", "width_wide"):
+            with k.kartu("Lebar lantai", "width_wide", "Semua lebar dalam meter"):
                 with ui.row().classes("w-full gap-3 no-wrap"):
                     ui.number(
                         "Lebar bersih",
-                        value=p.geometri.lebar_bersih_mm,
-                        min=1,
-                        suffix="mm",
+                        value=p.geometri.lebar_bersih_m,
+                        min=0.1,
+                        step=0.05,
+                        suffix="m",
                         format="%g",
                     ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                        k.perbarui("geometri", "lebar_bersih_mm")
+                        k.perbarui("geometri", "lebar_bersih_m")
+                    ).tooltip("Lebar jalur lalu lintas di antara kerb, dasar Tabel 11").mark(
+                        "lebar-bersih"
                     )
                     ui.number(
-                        "Lebar trotoar",
-                        value=p.geometri.lebar_trotoar_mm,
+                        "Lebar trotoar (per sisi)",
+                        value=p.geometri.lebar_trotoar_m,
                         min=0,
-                        suffix="mm",
+                        step=0.05,
+                        suffix="m",
                         format="%g",
                     ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                        k.perbarui("geometri", "lebar_trotoar_mm")
+                        k.perbarui("geometri", "lebar_trotoar_m")
+                    ).tooltip("Trotoar di kedua sisi lantai dengan lebar yang sama").mark(
+                        "lebar-trotoar"
                     )
                 with ui.row().classes("w-full gap-3 items-center no-wrap"):
                     ui.number(
                         "Lebar terbeban B",
                         value=p.geometri.lebar_terbeban_m,
                         min=0.1,
+                        step=0.05,
                         suffix="m",
                         format="%g",
                     ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
                         k.perbarui("geometri", "lebar_terbeban_m")
-                    )
+                    ).tooltip("Lebar beban lajur D: BTR q x B dan BGT p x B (Ps.8.3.3)")
                     ui.switch("Median", value=p.geometri.median).on_value_change(
                         k.perbarui("geometri", "median")
                     )
                 _override_lajur()
+
+            with k.kartu(
+                "Potongan melintang",
+                "view_column",
+                "Arahkan mouse ke lajur, trotoar, atau garis ukur untuk melihat nilainya",
+            ):
+                gambar = (
+                    ui.html(_svg_potongan(), sanitize=False)
+                    .classes("w-full")
+                    .mark("geometri-potongan")
+                )
 
             with k.kartu("Material dan klasifikasi", "category"):
                 ui.select(
@@ -251,3 +286,11 @@ def halaman() -> None:
 
     SESI.dengar(_turunan.refresh)
     SESI.dengar(_peringatan.refresh)
+
+    def perbarui_gambar() -> None:
+        # Konten diganti di tempat: elemen (dan isian di sekitarnya) tidak dibangun ulang.
+        svg = _svg_potongan()
+        if gambar.content != svg:
+            gambar.set_content(svg)
+
+    SESI.dengar_untuk(gambar, perbarui_gambar)

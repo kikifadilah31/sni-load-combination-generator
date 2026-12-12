@@ -40,13 +40,41 @@ Seluruh berkas membawa **hash konfigurasi** yang sama sehingga dapat dipasangkan
 
 ## Memasang
 
-Prasyarat: [`uv`](https://docs.astral.sh/uv/) dan `git`.
+Aplikasi dipasang sekali (butuh internet), lalu berjalan **lokal tanpa internet**.
+Tidak perlu git, Python, atau Typst terpisah: cukup [`uv`](https://docs.astral.sh/uv/),
+yang mengunduh Python dan semua paket yang dibutuhkan.
 
-Pasang permanen di PC:
+### Cara termudah: `run_sni_mct.bat` (Windows)
 
-```bash
-uv tool install --force "sni-mct-generator @ git+https://github.com/kikifadilah31/sni-load-combination-generator"
-```
+1. Pasang uv sekali. Di PowerShell:
+
+   ```powershell
+   powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+   ```
+
+2. Unduh [`run_sni_mct.bat`](https://github.com/kikifadilah31/sni-load-combination-generator/raw/main/run_sni_mct.bat),
+   simpan di mana saja, lalu klik dua kali.
+3. Pilih **[2] Pasang / perbarui** saat pertama kali.
+4. Berikutnya pilih **[1] Jalankan**.
+
+| Menu | Fungsi | Internet |
+|---|---|---|
+| [1] Jalankan | buka aplikasi versi terpasang | tidak perlu |
+| [2] Pasang / perbarui | pasang atau ganti ke versi terbaru | perlu |
+| [3] Versi tertentu | pasang versi bertag, misalnya `v2.3.1` | perlu |
+| [4] Sekali jalan | jalankan tanpa memasang permanen | perlu |
+| [5] Di peramban | buka di tab peramban bila jendela aplikasi tidak muncul | tidak perlu |
+| [6] Hapus | lepas pemasangan dari PC | tidak perlu |
+
+### Lewat terminal
+
+| Cara | Perintah |
+|---|---|
+| Pasang permanen (tanpa git) | `uv tool install "sni-mct-generator @ https://github.com/kikifadilah31/sni-load-combination-generator/archive/refs/heads/main.zip"` |
+| Pasang versi tertentu | `uv tool install "sni-mct-generator @ https://github.com/kikifadilah31/sni-load-combination-generator/archive/refs/tags/v2.3.1.zip"` |
+| Perbarui | ulangi perintah pasang dengan `--force` |
+| Sekali jalan | `uvx --from https://github.com/kikifadilah31/sni-load-combination-generator/archive/refs/heads/main.zip loadcomb-ui` |
+| Hapus | `uv tool uninstall sni-mct-generator` |
 
 Setelah itu tersedia dua perintah di mana pun:
 
@@ -62,9 +90,16 @@ loadcomb-ui --browser                         # di peramban, mis. bila WebView2 
 sni-mct generate proyek.sniproj.json --out dist/
 ```
 
-Perbarui dengan mengulang perintah yang sama — `--force` menimpa pemasangan lama.
 Mode native di Windows memakai Microsoft Edge WebView2, yang sudah terpasang di
 Windows 10/11 modern.
+
+### Masalah umum
+
+| Gejala | Penyelesaian |
+|---|---|
+| `uv belum terpasang` | pasang uv (langkah 1), lalu buka ulang jendela |
+| `loadcomb-ui` tidak dikenali setelah pasang | tutup dan buka ulang terminal (PATH diperbarui oleh `uv tool update-shell`) |
+| Jendela aplikasi tidak muncul | pilih **[5] Di peramban** atau jalankan `loadcomb-ui --browser` |
 
 ---
 
@@ -116,7 +151,7 @@ belum diisi, error) dan ringkasan satu baris.
 | No | Halaman | Isi |
 |---|---|---|
 | 1 | Proyek | metadata dokumen, buka/simpan `.sniproj.json`, berkas terakhir, dasbor status |
-| 2 | Geometri & Material | bentang, lebar, override jumlah lajur, material, klasifikasi, faktor eta |
+| 2 | Geometri & Material | bentang, lebar lantai (m), override jumlah lajur, potongan melintang interaktif, material, klasifikasi, faktor eta |
 | 3 | Load Case | tipe beban aktif, varian, nama, sumber statik / construction stage, `LCTYPE` / `ANAL`, mode prategang |
 | 4 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
 | 5 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
@@ -141,7 +176,21 @@ Pintasan: `Ctrl+K` palet perintah, `Ctrl+S` simpan, `Ctrl+O` buka, `Ctrl+G` gene
 - **Tema** terang/gelap dan daftar berkas terakhir diingat di `~/.sni-mct`
   (ubah lewat variabel lingkungan `NICEGUI_STORAGE_PATH`).
 - **Satu pengguna.** State proyek hidup di satu proses; mode `--browser` tidak
-  dimaksudkan untuk dibuka banyak orang sekaligus.
+  dimaksudkan untuk dibuka banyak orang sekaligus. Pilihan tampilan (tab yang
+  dibuka, varian yang dilihat, filter temuan) disimpan per tab peramban, jadi dua
+  tab tidak saling mengubah pilihan.
+- **Tampilan tidak melompat.** Saat masukan berubah, tabel dan gambar diperbarui
+  isinya di tempat: tab yang dipilih, pilihan dropdown, panel yang terbuka, urutan
+  dan posisi gulir tabel tetap.
+- **Lebar lantai dalam meter.** Lebar bersih, lebar trotoar (per sisi, di kedua
+  sisi), dan lebar terbeban B diisi dalam meter. Berkas proyek lama (skema 1.18 ke
+  bawah, lebar bersih dan trotoar dalam mm) dikonversi otomatis saat dibuka. Batas
+  Tabel 11 di berkas data tetap dalam mm seperti di SNI.
+- **Potongan melintang.** Halaman Geometri & Material menggambar lantai: lebar
+  bersih dibagi menjadi lajur rencana (Tabel 11 atau override), trotoar, median,
+  dan garis ukur lebar bersih, lebar total, serta B. Gambar mengikuti masukan;
+  arahkan mouse ke lajur, trotoar, atau garis ukur untuk melihat nilainya. Garis B
+  berwarna merah bila B lebih lebar dari lebar bersih.
 
 Rujukan "halaman Beban Angin" dan sejenisnya di dokumen ini mengacu ke nama
 halaman di tabel di atas.
@@ -162,6 +211,7 @@ report/      CSV + PDF (Typst)
 data/        sni1725_2016.yaml, sni2833_2016.yaml  <- seluruh angka SNI ada di sini
 tests/       unit, properti, golden, simulasi antarmuka
 cli.py       antarmuka baris perintah
+run_sni_mct.bat  wizard pemasangan dan peluncur untuk pengguna Windows (tanpa git)
 ```
 
 ### Satu mesin untuk antarmuka dan CLI

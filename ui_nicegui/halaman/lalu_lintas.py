@@ -46,7 +46,11 @@ TIPE_CSV = ("CSV (*.csv)", "Semua berkas (*.*)")
 TIPE_MCT = ("MIDAS MCT (*.mct)", "Semua berkas (*.*)")
 
 #: Pilihan halaman ini yang bukan bagian proyek (tidak disimpan ke berkas).
-PILIHAN: dict[str, Any] = {"pakai_tinggi": True}
+
+
+def _st() -> dict[str, Any]:
+    """Pilihan tampilan per tab (bukan bagian proyek)."""
+    return k.state_halaman("lalu_lintas", {"pakai_tinggi": True})
 
 
 # ---------------------------------------------------------------------------
@@ -606,7 +610,7 @@ def halaman() -> None:
                     TIPE_MCT,
                     ".mct",
                     lambda d: impor_mct_model(
-                        d, (daftar.value or "").strip(), PILIHAN["pakai_tinggi"]
+                        d, (daftar.value or "").strip(), _st()["pakai_tinggi"]
                     ),
                 ),
             ).props("unelevated no-caps color=primary")
@@ -630,7 +634,7 @@ def halaman() -> None:
                 "flat no-caps color=negative"
             )
         ui.checkbox("Pakai tinggi penampang MCT untuk beban angin").bind_value(
-            PILIHAN, "pakai_tinggi"
+            _st(), "pakai_tinggi"
         ).tooltip(
             "Bila MCT memuat tinggi penampang, sumber tinggi bidang angin diset 'dari penampang' "
             "sehingga EWS ditulis trapezoidal per elemen."

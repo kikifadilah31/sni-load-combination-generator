@@ -5,3 +5,6 @@
 # normalisasi baris akan merusak uji regresi format.
 *.mct -text
 tests/golden/** -text
+
+# Skrip batch Windows wajib CRLF, juga saat diunduh mentah dari GitHub.
+*.bat -text

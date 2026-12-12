@@ -11,7 +11,10 @@ from ui_nicegui import grafik, shell
 from ui_nicegui import komponen as k
 from ui_nicegui.state import SESI
 
-PILIHAN = {"pdf": True}
+
+def _st() -> dict[str, Any]:
+    """Pilihan tampilan per tab (bukan bagian proyek)."""
+    return k.state_halaman("generate", {"pdf": True})
 
 
 @ui.refreshable
@@ -60,7 +63,7 @@ def _tombol() -> None:
         ui.button(
             "Sedang menyusun..." if sibuk else "Generate kombinasi dan MCT",
             icon="bolt",
-            on_click=lambda: shell.aksi_generate(PILIHAN["pdf"]),
+            on_click=lambda: shell.aksi_generate(_st()["pdf"]),
         ).props(f"unelevated no-caps size=lg color=primary {'loading' if sibuk else ''}").classes(
             "rounded-xl px-6"
         ).mark("jalankan-generate")
@@ -87,13 +90,13 @@ def halaman() -> None:
             )
 
             def pdf(e: Any) -> None:
-                PILIHAN.update(pdf=bool(e.value))
+                _st().update(pdf=bool(e.value))
                 matriks.set_enabled(bool(e.value))
 
-            ui.switch("Sertakan laporan PDF (Typst)", value=PILIHAN["pdf"]).on_value_change(
-                pdf
+            ui.switch("Sertakan laporan PDF (Typst)", value=_st()["pdf"]).on_value_change(pdf).mark(
+                "sertakan-pdf"
             ).move(target_index=0)
-            matriks.set_enabled(PILIHAN["pdf"])
+            matriks.set_enabled(_st()["pdf"])
 
             @k.aman
             def stempel(e: Any) -> None:

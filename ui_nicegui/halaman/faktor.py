@@ -142,43 +142,77 @@ def _tab_desain() -> None:
     )
 
 
-@ui.refreshable
-def _matriks() -> None:
-    baris, sumber = matriks(SESI.proyek)
-    if not baris:
-        ui.label("Tidak ada kombinasi dasar aktif.").classes("opacity-70")
-        return
-    kolom = list(baris[0])
-    ui.aggrid(
+def _kolom_matriks(kolom: list[str]) -> list[dict[str, Any]]:
+    return [
         {
-            "columnDefs": [
+            "field": c,
+            "pinned": "left" if c in ("Kombinasi",) else None,
+            "width": 110 if c in ("Kombinasi", "Keadaan") else (220 if c == "Nama" else 82),
+        }
+        for c in kolom
+    ]
+
+
+def _rujukan(sumber: dict[tuple[str, str], str], dasar: str) -> list[dict[str, Any]]:
+    return [{"Tipe beban": kode, "Rujukan": s} for (d, kode), s in sumber.items() if d == dasar]
+
+
+def _matriks() -> None:
+    """Matriks faktor dan rujukan pasal per sel.
+
+    Grid dan pilihan kombinasi dasar dibangun sekali; saat proyek berubah hanya
+    isinya yang diganti sehingga pilihan dan posisi gulir pengguna tetap.
+    """
+    st = k.state_halaman("faktor", {"dasar": None})
+    kosong = ui.label("Tidak ada kombinasi dasar aktif.").classes("opacity-70")
+    with ui.column().classes("w-full gap-2") as isi:
+        grid = (
+            ui.aggrid(
                 {
-                    "field": c,
-                    "pinned": "left" if c in ("Kombinasi",) else None,
-                    "width": 110 if c in ("Kombinasi", "Keadaan") else (220 if c == "Nama" else 82),
-                }
-                for c in kolom
-            ],
-            "rowData": baris,
-            "defaultColDef": {"resizable": True, "sortable": False},
-        },
-        auto_size_columns=False,
-    ).classes("w-full h-[420px]")
-    pilihan = sorted({d for d, _ in sumber})
-
-    @ui.refreshable
-    def rujukan(dasar: str) -> None:
-        k.tabel(
-            [{"Tipe beban": kode, "Rujukan": s} for (d, kode), s in sumber.items() if d == dasar],
-            tinggi="h-56",
-            flex=1,
+                    "columnDefs": [],
+                    "rowData": [],
+                    "defaultColDef": {"resizable": True, "sortable": False},
+                },
+                auto_size_columns=False,
+            )
+            .classes("w-full h-[420px]")
+            .mark("faktor-matriks")
         )
+        ui.label("Rujukan pasal per sel").classes("text-sm font-medium mt-2")
+        pilih = (
+            ui.select([], label="Kombinasi dasar")
+            .props("outlined dense")
+            .classes("w-60")
+            .mark("faktor-rujukan-dasar")
+        )
+        grid_rujukan = k.tabel([], tinggi="h-56", flex=1)
 
-    ui.label("Rujukan pasal per sel").classes("text-sm font-medium mt-2")
-    ui.select(pilihan, value=pilihan[0] if pilihan else None, label="Kombinasi dasar").props(
-        "outlined dense"
-    ).classes("w-60").on_value_change(lambda e: rujukan.refresh(e.value))
-    rujukan(pilihan[0] if pilihan else "")
+    def ganti_dasar(e: Any) -> None:
+        st["dasar"] = e.value
+        k.isi_tabel(grid_rujukan, _rujukan(matriks(SESI.proyek)[1], e.value or ""), flex=1)
+
+    pilih.on_value_change(ganti_dasar)
+
+    def perbarui() -> None:
+        baris, sumber = matriks(SESI.proyek)
+        kosong.set_visibility(not baris)
+        isi.set_visibility(bool(baris))
+        kolom = _kolom_matriks(list(baris[0]) if baris else [])
+        if grid.options.get("columnDefs") != kolom or grid.options.get("rowData") != baris:
+            grid.options["columnDefs"] = kolom
+            grid.options["rowData"] = baris
+            grid.update()
+        pilihan = sorted({d for d, _ in sumber})
+        if st["dasar"] not in pilihan:
+            st["dasar"] = pilihan[0] if pilihan else None
+        if pilih.options != pilihan:
+            pilih.set_options(pilihan, value=st["dasar"])
+        elif pilih.value != st["dasar"]:
+            pilih.value = st["dasar"]
+        k.isi_tabel(grid_rujukan, _rujukan(sumber, st["dasar"] or ""), flex=1)
+
+    perbarui()
+    SESI.dengar_untuk(grid, perbarui)
 
 
 @ui.refreshable
@@ -344,5 +378,4 @@ def halaman() -> None:
             k.rumus(kunci)
             ui.separator()
 
-    SESI.dengar(_matriks.refresh)
     SESI.dengar(_tab_desain.refresh)

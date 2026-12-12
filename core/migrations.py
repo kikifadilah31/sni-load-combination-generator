@@ -277,6 +277,20 @@ def _1_17_ke_1_18(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _1_18_ke_1_19(data: dict[str, Any]) -> dict[str, Any]:
+    """v1.19: lebar bersih dan lebar trotoar dalam meter (sebelumnya mm)."""
+    geo = data.get("geometri")
+    if isinstance(geo, dict):
+        for lama, baru in (
+            ("lebar_bersih_mm", "lebar_bersih_m"),
+            ("lebar_trotoar_mm", "lebar_trotoar_m"),
+        ):
+            if lama in geo:
+                nilai = geo.pop(lama)
+                geo[baru] = None if nilai is None else float(nilai) / 1000.0
+    return data
+
+
 #: {versi_asal: (versi_tujuan, fungsi)}
 MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.0": ("1.1", _1_0_ke_1_1),
@@ -297,6 +311,7 @@ MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.15": ("1.16", _1_15_ke_1_16),
     "1.16": ("1.17", _1_16_ke_1_17),
     "1.17": ("1.18", _1_17_ke_1_18),
+    "1.18": ("1.19", _1_18_ke_1_19),
 }
 
 

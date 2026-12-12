@@ -33,8 +33,10 @@ from core.patterns import bentang_terbeban, panjang_terbeban
 # ---------------------------------------------------------------------------
 # Tabel 11 — jumlah lajur lalu lintas rencana
 # ---------------------------------------------------------------------------
-def jumlah_lajur(lebar_bersih_mm: float, median: bool = False) -> int:
-    """Jumlah lajur lalu lintas rencana menurut Tabel 11.
+def jumlah_lajur(lebar_bersih_m: float, median: bool = False) -> int:
+    """Jumlah lajur lalu lintas rencana menurut Tabel 11 (lebar bersih dalam m).
+
+    Batas Tabel 11 di berkas data tetap dalam mm seperti di SNI.
 
     Untuk lebar di bawah baris pertama tabel, dikembalikan 1 lajur; untuk
     lebar di antara dua baris pada tabel "dengan median" (tabel itu punya
@@ -43,19 +45,19 @@ def jumlah_lajur(lebar_bersih_mm: float, median: bool = False) -> int:
     baris = sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"]
     hasil = 1
     for r in baris:
-        if lebar_bersih_mm >= r["min"]:
+        if lebar_bersih_m * 1000.0 >= r["min"] - 1e-6:
             hasil = int(r["n"])
         else:
             break
     return hasil
 
 
-def keterangan_lajur(lebar_bersih_mm: float, median: bool = False) -> str:
+def keterangan_lajur(lebar_bersih_m: float, median: bool = False) -> str:
     """Label tipe jembatan dari Tabel 11, untuk ditampilkan di UI & laporan."""
     baris = sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"]
     label = str(baris[0]["tipe"])
     for r in baris:
-        if lebar_bersih_mm >= r["min"]:
+        if lebar_bersih_m * 1000.0 >= r["min"] - 1e-6:
             label = str(r["tipe"])
         else:
             break
@@ -623,7 +625,7 @@ def rekap_tb(hasil: list[HasilPola], bentuk: str) -> list[dict[str, object]]:
 def jumlah_lajur_proyek(proyek: Proyek) -> int:
     """Jumlah lajur rencana: override pengguna atau Tabel 11."""
     g = proyek.geometri
-    return g.jumlah_lajur_override or jumlah_lajur(g.lebar_bersih_mm, g.median)
+    return g.jumlah_lajur_override or jumlah_lajur(g.lebar_bersih_m, g.median)
 
 
 def jumlah_lajur_rem(proyek: Proyek) -> int:
@@ -695,7 +697,7 @@ def hitung_proyek(proyek: Proyek, daftar_pola: list[str]) -> list[HasilPola]:
 def ringkas_geometri(geometri: Geometri, material: Material) -> dict[str, float | int | str]:
     """Nilai turunan yang ditampilkan di sebelah input geometri (PRD §11)."""
     le = panjang_ekuivalen(geometri.bentang_m, geometri.tipe)
-    n = geometri.jumlah_lajur_override or jumlah_lajur(geometri.lebar_bersih_mm, geometri.median)
+    n = geometri.jumlah_lajur_override or jumlah_lajur(geometri.lebar_bersih_m, geometri.median)
     return {
         "n_bentang": geometri.n_bentang,
         "panjang_total_m": sum(geometri.bentang_m),
@@ -704,8 +706,8 @@ def ringkas_geometri(geometri: Geometri, material: Material) -> dict[str, float 
         "le_m": le,
         "fbd": fbd(le),
         "jumlah_lajur": n,
-        "jumlah_lajur_tabel": jumlah_lajur(geometri.lebar_bersih_mm, geometri.median),
-        "keterangan_lajur": keterangan_lajur(geometri.lebar_bersih_mm, geometri.median),
+        "jumlah_lajur_tabel": jumlah_lajur(geometri.lebar_bersih_m, geometri.median),
+        "keterangan_lajur": keterangan_lajur(geometri.lebar_bersih_m, geometri.median),
         "faktor_kepadatan_lajur": faktor_kepadatan_lajur(n),
         "gamma_ll_kunci": material.kunci_gamma_ll,
     }

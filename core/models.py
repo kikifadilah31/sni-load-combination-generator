@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.18"
-TOOL_VERSION = "2.3.1"
+SCHEMA_VERSION = "1.19"
+TOOL_VERSION = "2.4.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -72,8 +72,10 @@ class Meta(Basis):
 class Geometri(Basis):
     tipe: TipeStruktur = "menerus"
     bentang_m: list[float] = Field(default_factory=lambda: [90.0, 150.0, 90.0])
-    lebar_bersih_mm: float = 12000.0
-    lebar_trotoar_mm: float = 0.0
+    #: Lebar jalur lalu lintas di antara kerb (m), dasar Tabel 11.
+    lebar_bersih_m: float = 12.0
+    #: Lebar trotoar per sisi (m); trotoar ada di kedua sisi lantai.
+    lebar_trotoar_m: float = 0.0
     median: bool = False
     jumlah_lajur_override: int | None = None
     lebar_terbeban_m: float = 12.0
@@ -87,7 +89,7 @@ class Geometri(Basis):
             raise ValueError("Panjang bentang harus lebih besar dari 0 m (V-06)")
         return v
 
-    @field_validator("lebar_bersih_mm", "lebar_terbeban_m")
+    @field_validator("lebar_bersih_m", "lebar_terbeban_m")
     @classmethod
     def _positif(cls, v: float) -> float:
         if v <= 0:

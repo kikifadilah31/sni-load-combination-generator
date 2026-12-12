@@ -283,14 +283,14 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
 
     # -- V-14: jumlah lajur vs lebar bersih ----------------------------------
     g = proyek.geometri
-    n_tabel = jumlah_lajur(g.lebar_bersih_mm, g.median)
+    n_tabel = jumlah_lajur(g.lebar_bersih_m, g.median)
     if g.jumlah_lajur_override is not None and g.jumlah_lajur_override != n_tabel:
         t.append(
             Temuan(
                 "V-14",
                 "warning",
                 f"Jumlah lajur di-override menjadi {g.jumlah_lajur_override} sedangkan "
-                f"Tabel 11 memberikan {n_tabel} untuk lebar bersih {g.lebar_bersih_mm:g} mm",
+                f"Tabel 11 memberikan {n_tabel} untuk lebar bersih {g.lebar_bersih_m:g} m",
                 "geometri",
             )
         )

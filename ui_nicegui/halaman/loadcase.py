@@ -190,13 +190,20 @@ def _kartu(kode: str, info: dict[str, Any]) -> None:
         isi()
 
 
-@ui.refreshable
-def _pratinjau() -> None:
+def _registri() -> Any:
     p = SESI.proyek
     try:
-        reg = bangun(p, daftar_pola_proyek(p))
+        return bangun(p, daftar_pola_proyek(p)), ""
     except ValueError as exc:
-        ui.label(str(exc)).classes("text-negative")
+        return None, str(exc)
+
+
+@ui.refreshable
+def _ringkasan() -> None:
+    p = SESI.proyek
+    reg, galat = _registri()
+    if reg is None:
+        ui.label(galat).classes("text-negative")
         return
     with ui.row().classes("w-full gap-3"):
         k.metrik("Load case statik", str(len(reg.load_cases)), "ditulis ke *STLDCASE", "layers")
@@ -204,37 +211,58 @@ def _pratinjau() -> None:
         k.metrik(
             "Tipe beban aktif", str(sum(1 for kk in p.load_cases if p.aktif(kk))), "", "toggle_on"
         )
-    with ui.tabs().classes("w-full") as tab:
+
+
+def _baris_pratinjau() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    reg, _ = _registri()
+    if reg is None:
+        return [], []
+    lc = [
+        {
+            "Nama": x.nama,
+            "Kode": x.kode,
+            "LCTYPE": x.lctype,
+            "ANAL": x.anal,
+            "Pola": x.pola or "",
+            "Deskripsi": x.deskripsi,
+        }
+        for x in reg.load_cases
+    ]
+    per = [
+        {
+            "Nama": c.nama,
+            "Isi": " + ".join(f"{a},{n},{f:g}" for a, n, f in c.anggota),
+            "Keterangan": c.deskripsi,
+        }
+        for c in reg.perantara
+    ]
+    return lc, per
+
+
+def _pratinjau() -> None:
+    """Ringkasan dan tabel load case final.
+
+    Tab dan tabel dibangun sekali; saat proyek berubah hanya isinya yang diganti
+    sehingga tab yang dipilih, urutan, dan posisi gulir tabel tetap.
+    """
+    _ringkasan()
+    lc, per = _baris_pratinjau()
+    with ui.tabs().classes("w-full").mark("loadcase-tab") as tab:
         t_lc = ui.tab("Load case")
         t_per = ui.tab("Combo perantara")
     with ui.tab_panels(tab, value=t_lc).classes("w-full bg-transparent"):
         with ui.tab_panel(t_lc).classes("p-0"):
-            k.tabel(
-                [
-                    {
-                        "Nama": x.nama,
-                        "Kode": x.kode,
-                        "LCTYPE": x.lctype,
-                        "ANAL": x.anal,
-                        "Pola": x.pola or "",
-                        "Deskripsi": x.deskripsi,
-                    }
-                    for x in reg.load_cases
-                ],
-                tinggi="h-80",
-            )
+            grid_lc = k.tabel(lc, tinggi="h-80").mark("loadcase-tabel-lc")
         with ui.tab_panel(t_per).classes("p-0"):
-            k.tabel(
-                [
-                    {
-                        "Nama": c.nama,
-                        "Isi": " + ".join(f"{a},{n},{f:g}" for a, n, f in c.anggota),
-                        "Keterangan": c.deskripsi,
-                    }
-                    for c in reg.perantara
-                ],
-                tinggi="h-80",
-            )
+            grid_per = k.tabel(per, tinggi="h-80").mark("loadcase-tabel-perantara")
+
+    def perbarui() -> None:
+        baru_lc, baru_per = _baris_pratinjau()
+        k.isi_tabel(grid_lc, baru_lc)
+        k.isi_tabel(grid_per, baru_per)
+
+    SESI.dengar(_ringkasan.refresh)
+    SESI.dengar_untuk(grid_lc, perbarui)
 
 
 def halaman() -> None:
@@ -273,4 +301,3 @@ def halaman() -> None:
 
     with k.kartu("Pratinjau daftar load case final", "preview"):
         _pratinjau()
-    SESI.dengar(_pratinjau.refresh)

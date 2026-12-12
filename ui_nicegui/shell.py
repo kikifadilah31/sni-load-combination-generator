@@ -373,6 +373,7 @@ def palet_perintah() -> ui.dialog:
 def kerangka(rute: dict[str, Callable[[], None]]) -> None:
     """Bangun kerangka aplikasi dan sub-halaman."""
     ui.add_css(k.CSS)
+    ui.add_head_html(k.SKRIP_TIP)
     ui.colors(primary="#2563eb", secondary="#1f4e79", accent="#a855f7")
     app.storage.client["tema"] = ui.dark_mode(gelap())
     ui.query("body").classes("latar")

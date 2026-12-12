@@ -40,6 +40,9 @@ def _pangkas_target(fungsi: Callable[[], Any]) -> bool:
     ``refresh`` gagal saat membersihkan wadahnya. Mengembalikan ``False`` bila
     refreshable tidak lagi punya target hidup (pendengar boleh dilepas).
     """
+    elemen = getattr(fungsi, "__elemen__", None)
+    if elemen is not None:
+        return _hidup(elemen)
     pemilik = getattr(fungsi, "__self__", None)
     target = getattr(pemilik, "targets", None)
     if not isinstance(target, list):
@@ -75,6 +78,14 @@ class Sesi:
         """Daftarkan fungsi yang dipanggil setiap proyek atau hasil berubah."""
         if fungsi not in self._pendengar:
             self._pendengar.append(fungsi)
+
+    def dengar_untuk(self, elemen: Any, fungsi: Callable[[], Any]) -> None:
+        """Seperti :meth:`dengar`, untuk fungsi yang memperbarui ``elemen`` di tempat.
+
+        Pendengar dilepas otomatis begitu elemennya (atau kliennya) terhapus.
+        """
+        fungsi.__elemen__ = elemen  # type: ignore[attr-defined]
+        self.dengar(fungsi)
 
     def umumkan(self) -> None:
         for fungsi in list(self._pendengar):

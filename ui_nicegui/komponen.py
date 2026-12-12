@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import copy
 import functools
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
-from nicegui import ui
+from nicegui import app, ui
 
 from core import rumus as rumus_mod
 from core.label import TIPS_AKTIF_DIAM
@@ -46,6 +47,56 @@ body.body--dark { background: #121620 !important; }
 .nav-aktif { background: rgba(59,130,246,.14); }
 .ag-theme-quartz-dark, .ag-theme-quartz { --ag-font-size: 13px; }
 """
+
+
+#: Tooltip umum: elemen ber-``data-tip`` (mis. bagian SVG) menampilkan teksnya saat
+#: disorot mouse. Dipasang sekali per klien oleh kerangka aplikasi.
+SKRIP_TIP = """<script>
+(function () {
+  if (window.__tipSni) return;
+  let tip = null;
+  window.__tipSni = function () {
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.style.cssText = 'position:fixed;z-index:9999;pointer-events:none;display:none;' +
+        'background:rgba(33,37,41,.94);color:#fff;font:12px Inter,Segoe UI,sans-serif;' +
+        'padding:6px 9px;border-radius:6px;max-width:360px;line-height:1.5';
+      document.body.appendChild(tip);
+    }
+    return tip;
+  };
+  document.addEventListener('mousemove', (ev) => {
+    const el = ev.target && ev.target.closest ? ev.target.closest('[data-tip]') : null;
+    const t = window.__tipSni();
+    if (!el) { t.style.display = 'none'; return; }
+    t.textContent = el.dataset.tip;
+    t.style.display = 'block';
+    const kiri = ev.clientX + 16 + t.offsetWidth > window.innerWidth;
+    t.style.left = (kiri ? ev.clientX - 16 - t.offsetWidth : ev.clientX + 16) + 'px';
+    t.style.top = Math.min(ev.clientY + 16, window.innerHeight - t.offsetHeight - 8) + 'px';
+  });
+})();
+</script>"""
+
+
+def state_halaman(nama: str, bawaan: dict[str, Any]) -> dict[str, Any]:
+    """Pilihan tampilan sebuah halaman, terpisah per tab/jendela (``app.storage.client``).
+
+    Berbeda dari proyek (:data:`SESI`, satu untuk seluruh aplikasi), pilihan
+    seperti tab, varian yang dilihat, atau filter tidak boleh saling memengaruhi
+    antar tab peramban. Kunci yang belum ada diisi dari ``bawaan``.
+    """
+    simpan = app.storage.client.setdefault("halaman", {})
+    st: dict[str, Any] = simpan.setdefault(nama, {})
+    for kunci, nilai in bawaan.items():
+        if kunci not in st:
+            st[kunci] = copy.deepcopy(nilai)
+    return st
+
+
+def responsif(svg: str, lebar_maks: int = 900) -> str:
+    """SVG mengikuti lebar kartu; ukuran tetapnya tetap dipakai laporan PDF."""
+    return svg.replace("<svg ", f"<svg style='width:100%;height:auto;max-width:{lebar_maks}px' ", 1)
 
 
 def aman(fungsi: Callable[..., Any]) -> Callable[..., Any]:
@@ -172,6 +223,21 @@ def tabel(baris: list[dict[str, Any]], tinggi: str = "h-80", **opsi_kolom: Any) 
         },
         auto_size_columns=False,
     ).classes(f"w-full {tinggi}")
+
+
+def isi_tabel(grid: ui.aggrid, baris: list[dict[str, Any]], **opsi_kolom: Any) -> None:
+    """Ganti isi tabel dari :func:`tabel` di tempat.
+
+    Grid tidak dibangun ulang, jadi urutan, filter, lebar kolom, dan posisi
+    gulir pengguna tetap. Definisi kolom hanya dikirim ulang bila berubah.
+    """
+    kolom = [{"field": k, "headerName": k, **opsi_kolom} for k in (list(baris[0]) if baris else [])]
+    if baris and grid.options.get("columnDefs") != kolom:
+        grid.options["columnDefs"] = kolom
+    if grid.options.get("rowData") == baris:
+        return
+    grid.options["rowData"] = baris
+    grid.update()
 
 
 def tabel_edit(
