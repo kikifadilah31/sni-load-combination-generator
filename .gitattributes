@@ -1,0 +1,7 @@
+# Auto detect text files and perform LF normalization
+* text=auto
+
+# Berkas MCT memakai CRLF dan dibandingkan byte-per-byte oleh uji golden;
+# normalisasi baris akan merusak uji regresi format.
+*.mct -text
+tests/golden/** -text

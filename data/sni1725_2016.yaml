@@ -1,0 +1,1516 @@
+# =====================================================================
+# Data normatif SNI 1725:2016 - Pembebanan untuk Jembatan
+# Rujukan gempa: SNI 2833:2008
+#
+# SELURUH angka faktor beban yang dipakai tools ada di berkas ini.
+# Tidak ada faktor yang di-hard-code di dalam kode Python (PRD F-5.1).
+# Berkas ini sengaja dibuat agar dapat di-review oleh engineer
+# tanpa membaca kode.
+#
+# Simbol yang diawali "gamma_" pada blok kombinasi_dasar adalah nilai
+# TURUNAN: nilainya diselesaikan oleh core/factors.py dari blok tabel
+# di bawah, sesuai material / kondisi / keadaan batas proyek.
+# =====================================================================
+
+meta:
+  standar: "SNI 1725:2016"
+  rujukan_gempa: "SNI 2833:2008"
+  pedoman_jembatan_khusus: "Pedoman No. 13/P/BM/2025 - Penyelenggaraan Keamanan Jembatan Khusus"
+  versi_data: "1.5"
+  # Daftar standar acuan beserta bagian yang dipakai tools (halaman 10).
+  standar_acuan:
+    - kode: "SNI 1725:2016"
+      judul: "Pembebanan untuk Jembatan"
+      dipakai: "Tipe beban, Tabel 1 kombinasi dan faktor beban, beban lajur D, TB, TR, angin; Ps.6.2.1 beban selama pelaksanaan"
+    - kode: "SNI 2833:2016"
+      judul: "Perencanaan Jembatan terhadap Beban Gempa"
+      dipakai: "Respons spektra: kelas situs (Tabel 2), F_PGA / F_a / F_v (Tabel 3 - 4), C_sm (Ps.5.4.1), zona gempa (Tabel 5); Ps.5.12 gempa vertikal"
+    - kode: "SNI 2833:2008"
+      judul: "Standar Perencanaan Ketahanan Gempa untuk Jembatan"
+      dipakai: "Faktor modifikasi respons R target desain gempa"
+    - kode: "PBM 13/P/BM/2025"
+      judul: "Pedoman Penyelenggaraan Keamanan Jembatan Khusus"
+      dipakai: "Fatik infinit, kombinasi ASD fondasi, gempa vertikal ekivalen; Ps.5.1.7.2 gempa dan Ps.5.1.9 angin saat konstruksi"
+    - kode: "AASHTO LRFD 9th Ed. (2020)"
+      judul: "AASHTO LRFD Bridge Design Specifications, 9th Edition"
+      dipakai: "Ps.5.12.5.3 beban dan kombinasi masa konstruksi (Tabel 5.12.5.3.3-1, Ps.5.12.5.3.4a - b); Ps.3.10.10 gempa saat konstruksi"
+    - kode: "AASHTO LRFD 4th Ed. SI (2007)"
+      judul: "AASHTO LRFD Bridge Design Specifications, 4th Edition (SI Units)"
+      dipakai: "Ps.5.14.2.3 beban dan kombinasi masa konstruksi (Tabel 5.14.2.3.3-1, Ps.5.14.2.3.4)"
+
+# ---------------------------------------------------------------------
+# Tipe beban (PRD 5.1). lctype = kode Static Load Case MIDAS (PRD 8.2).
+# anal   = tipe analisis yang dirujuk baris kombinasi (ST/CB/RS/SM/CS).
+# dimensi= dimensi ekspansi kombinasi yang dipicu tipe beban ini.
+# ---------------------------------------------------------------------
+tipe_beban:
+  MS:
+    nama: "Berat sendiri komponen struktural & nonstruktural"
+    pasal: "7.2"
+    tabel: "Tabel 3"
+    kategori: permanen
+    aktif_default: true
+    lctype: "D"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Dead Load"]
+  MA:
+    nama: "Beban mati tambahan / utilitas"
+    pasal: "7.3"
+    tabel: "Tabel 4"
+    kategori: permanen
+    aktif_default: true
+    lctype: "D"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Dead Load"]
+  TA:
+    nama: "Tekanan tanah"
+    pasal: "7.4"
+    tabel: "Tabel 5"
+    kategori: permanen
+    aktif_default: false
+    lctype: "D"
+    anal: "ST"
+    dimensi: null
+    varian:
+      V: "Tekanan tanah vertikal"
+      A: "Tekanan tanah lateral aktif"
+      P: "Tekanan tanah lateral pasif"
+      D: "Tekanan tanah lateral diam"
+  PL:
+    nama: "Pengaruh tetap pelaksanaan"
+    pasal: "7.5"
+    tabel: "Tabel 10"
+    kategori: permanen
+    aktif_default: false
+    lctype: "D"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Erection Load"]
+  PR:
+    nama: "Prategang (primer)"
+    pasal: "9.3.3"
+    tabel: "Tabel 22"
+    kategori: permanen
+    aktif_default: true
+    lctype: "PS"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Tendon Primary"]
+  PR_SEC:
+    nama: "Prategang sekunder (hiperstatis)"
+    pasal: "9.3.3"
+    tabel: "Tabel 22"
+    kategori: permanen
+    aktif_default: true
+    lctype: "PS"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Tendon Secondary"]
+  SH:
+    nama: "Susut & rangkak"
+    pasal: "9.3.2"
+    tabel: "Tabel 21"
+    kategori: permanen
+    aktif_default: true
+    # LCTYPE "CS" membuat load case tidak dapat dipanggil di load combination.
+    # Bila susut & rangkak diambil dari construction stage, beban ini tidak
+    # ditulis ke *STLDCASE sama sekali - lihat grup_sumber_cs di bawah.
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    nama_cs_default: ["Creep Secondary", "Shrinkage Secondary"]
+
+  TD:
+    nama: 'Beban lajur "D" (BTR + BGT)'
+    pasal: "8.3"
+    tabel: "Tabel 12"
+    kategori: transien
+    aktif_default: true
+    lctype: "L"
+    anal: "ST"
+    dimensi: pola
+  TT:
+    nama: 'Beban truk "T"'
+    pasal: "8.4"
+    tabel: "Tabel 13"
+    kategori: transien
+    aktif_default: false
+    lctype: "L"
+    anal: "ST"
+    dimensi: pola
+  TB:
+    nama: "Gaya rem"
+    pasal: "8.7"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: true
+    lctype: "L"
+    anal: "ST"
+    dimensi: pola
+  TR:
+    nama: "Gaya sentrifugal"
+    pasal: "8.8"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: true
+    lctype: "L"
+    anal: "ST"
+    dimensi: pola
+  TP:
+    nama: "Beban pejalan kaki"
+    pasal: "8.9"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: false
+    lctype: "L"
+    anal: "ST"
+    dimensi: pola
+  TC:
+    nama: "Tumbukan kendaraan"
+    pasal: "8.10"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+  TV:
+    nama: "Tumbukan kapal"
+    pasal: "12"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+  EQ:
+    nama: "Gempa"
+    pasal: "9.7"
+    tabel: "SNI 2833:2008"
+    kategori: transien
+    aktif_default: true
+    lctype: "E"
+    anal: "RS"
+    dimensi: gempa
+  EQV:
+    nama: "Gempa vertikal ekivalen"
+    pasal: "5.1.7.1 Pedoman 13/P/BM/2025"
+    tabel: "Pedoman 13/P/BM/2025"
+    kategori: transien
+    aktif_default: false
+    lctype: "E"
+    anal: "ST"
+    dimensi: gempa_vertikal
+    varian:
+      P: "Gempa vertikal ke bawah (+25% DL)"
+      N: "Gempa vertikal ke atas (-25% DL)"
+    catatan: >-
+      Gempa vertikal ekivalen sebesar +/-25% DL (DL = MS + MA) pada bentang
+      struktur atas yang ditinjau. Besarannya dimodelkan pengguna di MIDAS;
+      tools hanya menyusun kombinasinya. Faktor beban gempa vertikal TIDAK
+      dibagi faktor R (Pedoman 13/P/BM/2025 Ps.5.1.7.2 butir 4).
+  EQK:
+    nama: "Gempa saat konstruksi"
+    pasal: "PBM 13/2025 Ps.5.1.7.2"
+    tabel: "SNI 2833:2016 Ps.5.12; AASHTO 3.10.10"
+    kategori: konstruksi
+    aktif_default: false
+    lctype: "E"
+    anal: "RS"
+    dimensi: gempa
+    catatan: >-
+      Spektrum saat konstruksi = spektrum rencana dibagi 2 (fungsi <nama>_K).
+      Faktor kombinasi 1/(R x pengali R konstruksi target): pier boleh R x 1,5,
+      sambungan dan box tidak diperbesar (PBM Ps.5.1.7.2 b.1 - b.3).
+  EQKZ:
+    nama: "Gempa vertikal saat konstruksi"
+    pasal: "PBM 13/2025 Ps.5.1.7.2 b.4"
+    tabel: "PBM 13/P/BM/2025 Ps.5.1.7.2"
+    kategori: konstruksi
+    aktif_default: false
+    lctype: "E"
+    anal: "RS"
+    dimensi: gempa_vertikal
+    varian:
+      P: "Gempa vertikal saat konstruksi ke bawah"
+      N: "Gempa vertikal saat konstruksi ke atas"
+    catatan: >-
+      Satu load case response spectrum arah Z (EQK_Z) dengan skala 2/3 pada
+      spektrum konstruksi, tanpa dibagi R; tanda +/- lewat combo perantara.
+  BF:
+    nama: "Gesekan perletakan"
+    pasal: "10.1"
+    tabel: "Tabel 32"
+    kategori: transien
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+  EUN:
+    nama: "Temperatur seragam"
+    pasal: "9.3.1"
+    tabel: "Tabel 18"
+    kategori: transien
+    aktif_default: true
+    lctype: "T"
+    anal: "ST"
+    dimensi: temperatur
+    varian:
+      P: "Temperatur seragam naik"
+      N: "Temperatur seragam turun"
+  TG:
+    nama: "Temperatur gradien"
+    pasal: "9.3.1(2)"
+    tabel: "Tabel 20"
+    kategori: transien
+    aktif_default: true
+    # LCTYPE MIDAS untuk temperatur gradien adalah TPG; "T" (temperatur
+    # seragam) tetap dipakai EUN.
+    lctype: "TPG"
+    anal: "ST"
+    # Gradien positif secara fisik terjadi bersamaan dengan temperatur seragam
+    # naik, karena itu TG berbagi dimensi ekspansi "temperatur" dengan EUN:
+    # TG_P selalu sebaris dengan EUN_P (token _TP), TG_N dengan EUN_N (_TN).
+    dimensi: temperatur
+    varian:
+      P: "Temperatur gradien positif"
+      N: "Temperatur gradien negatif"
+  ES:
+    nama: "Penurunan"
+    pasal: "9.2"
+    tabel: "Tabel 17"
+    kategori: transien
+    aktif_default: true
+    # LCTYPE penurunan adalah STL (settlement). Nilai "SM" ditolak MIDAS dan
+    # membuat load case tidak dapat diimpor.
+    lctype: "STL"
+    # ANAL "SM" merujuk load case Support Settlement Analysis yang berada di
+    # section tersendiri. Karena tools menulis ES_n ke *STLDCASE, kombinasi
+    # harus merujuknya sebagai load case statik biasa.
+    anal: "ST"
+    dimensi: penurunan
+  EU:
+    nama: "Aliran air & hanyutan"
+    pasal: "9.4"
+    tabel: "Tabel 24"
+    kategori: transien
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+  EF:
+    nama: "Tekanan hidrostatis & gaya apung"
+    pasal: "9.5"
+    tabel: "Tabel 27"
+    kategori: transien
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      SNI memakai simbol EU pada Pasal 5.8 untuk aliran air/hanyutan dan
+      juga pada Tabel 27 untuk hidrostatis/apung. Tools memakai EU =
+      aliran air & hanyutan, EF = hidrostatis & gaya apung (PRD 5.1).
+  EWS:
+    nama: "Angin pada struktur"
+    pasal: "9.6.1.1"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: true
+    lctype: "W"
+    anal: "ST"
+    dimensi: angin
+    varian:
+      P: "Angin melintang arah positif"
+      N: "Angin melintang arah negatif"
+  EWL:
+    nama: "Angin pada kendaraan"
+    pasal: "9.6.1.2"
+    tabel: "Tabel 1"
+    kategori: transien
+    aktif_default: true
+    # LCTYPE MIDAS untuk angin pada beban hidup (kendaraan) adalah WL;
+    # "W" tetap dipakai angin pada struktur (EWS).
+    lctype: "WL"
+    anal: "ST"
+    dimensi: angin
+    varian:
+      P: "Angin pada kendaraan arah positif"
+      N: "Angin pada kendaraan arah negatif"
+  EWK:
+    nama: "Angin pada struktur saat konstruksi"
+    pasal: "PBM 13/P/BM/2025 Ps.5.1.9.3 l"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1 (WS)"
+    kategori: konstruksi
+    aktif_default: false
+    # Tekanan angin rencana dengan periode ulang konstruksi (30 tahun) dan
+    # bidang terpapar tanpa barrier; dipakai kombinasi masa konstruksi.
+    lctype: "W"
+    anal: "ST"
+    dimensi: angin
+    varian:
+      P: "Angin saat konstruksi arah positif"
+      N: "Angin saat konstruksi arah negatif"
+  DIFF:
+    nama: "Beban diferensial kantilever"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      2 % beban mati satu lengan kantilever (pelaksanaan kantilever seimbang). Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  U:
+    nama: "Segmen tidak seimbang"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Pengaruh satu segmen yang dipasang mendahului atau tertinggal. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  CLL:
+    nama: "Beban hidup pelaksanaan"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      0,48 kPa luas lantai; kantilever: 0,48 kPa satu lengan, 0,24 kPa lengan lain. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  CEQ:
+    nama: "Peralatan pelaksanaan khusus"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Form traveller, launching gantry, truk segmen, termasuk beban dinamis IE. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  CLE:
+    nama: "Beban longitudinal peralatan"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Gaya longitudinal dari peralatan pelaksanaan. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  WUP:
+    nama: "Angin angkat pada kantilever"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "W"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      0,24 kPa ke atas pada satu lengan kantilever. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  WE:
+    nama: "Angin pada peralatan"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "W"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      4,8 kPa pada luas peralatan yang terpapar. Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  A:
+    nama: "Segmen jatuh saat diangkat"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Beban statik segmen pracetak yang jatuh saat diangkat (kondisi kecelakaan). Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+  AI:
+    nama: "Respons dinamis segmen jatuh"
+    pasal: "AASHTO 5.12.5.3.2"
+    tabel: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    kategori: pelaksanaan
+    aktif_default: false
+    lctype: "USER"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Respons dinamis akibat pelepasan mendadak beban segmen (kondisi kecelakaan). Besarannya dimodelkan sendiri di MIDAS; tools hanya menyusun
+      kombinasinya.
+
+# Tipe beban yang dianggap "beban hidup" untuk keperluan gamma_TG
+# (0,50 untuk layan DENGAN beban hidup, 1,00 tanpa beban hidup) dan
+# untuk penerapan pola papan catur (PRD F-4.6).
+grup_beban_hidup: [TD, TT, TB, TR, TP]
+grup_gamma_p: [MS, MA, TA, PR, PR_SEC, PL, SH]
+
+# Beban permanen yang boleh bersumber construction stage. Keenamnya SELALU
+# dibungkus combo perantara (C_<nama>) agar keputusan CS-vs-statik terpusat
+# di satu tempat, tidak tersebar di ratusan kombinasi. TA tidak termasuk:
+# tekanan tanah bukan hasil tahapan pelaksanaan.
+# Nilai nama_cs_default per beban di atas WAJIB diverifikasi terhadap model:
+# nama hasil CS dibuat MIDAS dan berbeda antar model maupun versi.
+grup_sumber_cs: [MS, MA, PL, PR, PR_SEC, SH]
+
+# ---------------------------------------------------------------------
+# Lampiran A / Tabel 1 - Kombinasi & faktor beban
+# "null" = beban tidak ditinjau pada kombinasi tersebut (tanda "-").
+# Nilai berupa string "gamma_*" diselesaikan core/factors.py.
+# ---------------------------------------------------------------------
+kombinasi_dasar:
+  K1:
+    nama: "Kuat I"
+    keadaan_batas: ultimit
+    sumber: "Tabel 1"
+    deskripsi: "Kombinasi pembebanan umum tanpa angin"
+    faktor:
+      gamma_p: gamma_p
+      LL: gamma_TD
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  K2:
+    nama: "Kuat II"
+    keadaan_batas: ultimit
+    sumber: "Tabel 1"
+    deskripsi: "Kendaraan khusus / kendaraan dengan izin"
+    faktor:
+      gamma_p: gamma_p
+      LL: 1.40
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  K3:
+    nama: "Kuat III"
+    keadaan_batas: ultimit
+    sumber: "Tabel 1"
+    deskripsi: "Angin kecepatan tinggi tanpa beban hidup"
+    faktor:
+      gamma_p: gamma_p
+      LL: null
+      EU: 1.00
+      EWS: 1.40
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  K4:
+    nama: "Kuat IV"
+    keadaan_batas: ultimit
+    sumber: "Tabel 1"
+    deskripsi: "Rasio beban mati terhadap beban hidup sangat besar"
+    faktor:
+      gamma_p: gamma_p
+      LL: null
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: null
+      ES: null
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  K5:
+    nama: "Kuat V"
+    keadaan_batas: ultimit
+    sumber: "Tabel 1"
+    deskripsi: "Angin kecepatan sedang bersama beban hidup"
+    faktor:
+      gamma_p: gamma_p
+      LL: null
+      EU: 1.00
+      EWS: 0.40
+      EWL: 1.00
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  E1:
+    nama: "Ekstrem I"
+    keadaan_batas: ekstrem
+    sumber: "Tabel 1"
+    deskripsi: "Gempa"
+    faktor:
+      gamma_p: gamma_p
+      LL: gamma_EQ
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: null
+      TG: null
+      ES: null
+      EQ: 1.00
+      EQV: 1.00
+      TC: null
+      TV: null
+  E2:
+    nama: "Ekstrem II"
+    keadaan_batas: ekstrem
+    sumber: "Tabel 1"
+    deskripsi: "Tumbukan kendaraan / tumbukan kapal / banjir"
+    faktor:
+      gamma_p: gamma_p
+      LL: 0.50
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: null
+      TG: null
+      ES: null
+      EQ: null
+      EQV: null
+      TC: 1.00
+      TV: 1.00
+    # SNI melarang banjir bersamaan dengan tumbukan (PRD 6.6.2, V-13).
+    sub_varian:
+      TC: {nama: "Tumbukan kendaraan", beban: [TC]}
+      TV: {nama: "Tumbukan kapal", beban: [TV]}
+      EU: {nama: "Banjir / hidrolika", beban: [EU, EF]}
+  S1:
+    nama: "Daya layan I"
+    keadaan_batas: layan
+    sumber: "Tabel 1"
+    deskripsi: "Operasi normal, kontrol lendutan"
+    faktor:
+      gamma_p: gamma_p
+      LL: 1.00
+      EU: 1.00
+      EWS: 0.30
+      EWL: 1.00
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  S2:
+    nama: "Daya layan II"
+    keadaan_batas: layan
+    sumber: "Tabel 1"
+    deskripsi: "Kontrol leleh struktur baja"
+    hanya_material_baja: true
+    faktor:
+      gamma_p: gamma_p
+      LL: 1.30
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: null
+      ES: null
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  S3:
+    nama: "Daya layan III"
+    keadaan_batas: layan
+    sumber: "Tabel 1"
+    deskripsi: "Kontrol tarik beton prategang"
+    faktor:
+      gamma_p: gamma_p
+      LL: 0.80
+      EU: 1.00
+      EWS: null
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  S4:
+    nama: "Daya layan IV"
+    keadaan_batas: layan
+    sumber: "Tabel 1"
+    deskripsi: "Kontrol tarik kolom beton prategang akibat angin"
+    faktor:
+      gamma_p: gamma_p
+      LL: null
+      EU: 1.00
+      EWS: 0.70
+      EWL: null
+      BF: gamma_BF
+      EUN: gamma_EUN
+      TG: null
+      ES: 1.00
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  FT:
+    nama: "Fatik"
+    keadaan_batas: fatik
+    sumber: "Tabel 1"
+    deskripsi: "Fatik & fraktur, hanya TD dan TR"
+    tanpa_beban_permanen: true
+    hanya_beban_hidup: [TD, TR]
+    faktor:
+      gamma_p: null
+      LL: 0.75
+      EU: null
+      EWS: null
+      EWL: null
+      BF: null
+      EUN: null
+      TG: null
+      ES: null
+      EQ: null
+      EQV: null
+      TC: null
+      TV: null
+  # -------------------------------------------------------------------
+  # Kombinasi turunan: "turunan_dari" mewarisi SELURUH baris faktor dan
+  # keadaan batas kombinasi induk, lalu "pengali_beban" mengalikan kolom
+  # tertentu. Tidak ada angka yang disalin ulang, sehingga perubahan pada
+  # induknya otomatis ikut dan jejaknya tetap menunjuk tabel SNI asli.
+  # -------------------------------------------------------------------
+  FT_INF:
+    nama: "Fatik infinit"
+    turunan_dari: FT
+    sumber: "Pedoman No. 13/P/BM/2025 Ps.5.1.5(b)"
+    non_sni: true
+    deskripsi: >-
+      Fatik umur infinit: faktor beban hidup pada kombinasi fatik finit
+      SNI 1725:2016 diganti dari 0,75 menjadi 1,50
+    faktor_pengganti:
+      LL: 1.50
+  ASD_NG:
+    nama: "ASD tanpa gempa (cek daya dukung fondasi)"
+    # Versi ringkas untuk field DESC MCT, yang panjangnya dibatasi MIDAS.
+    nama_mct: "ASD tanpa gempa fondasi"
+    turunan_dari: S1
+    sumber: "Pedoman No. 13/P/BM/2025 Ps.5.1.5(d)"
+    non_sni: true
+    deskripsi: >-
+      Kombinasi tegangan izin tanpa gempa untuk perencanaan teknis kebutuhan
+      fondasi; memakai kombinasi Layan I SNI 1725:2016 apa adanya
+  ASD_EQ:
+    nama: "ASD dengan gempa (cek daya dukung fondasi)"
+    nama_mct: "ASD gempa fondasi"
+    # Hanya target desain gempa bertanda untuk_asd (fondasi) yang diekspansi:
+    # ASD dipakai untuk daya dukung fondasi, bukan struktur atas atau pilar.
+    target_gempa: untuk_asd
+    turunan_dari: E1
+    sumber: "Pedoman No. 13/P/BM/2025 Ps.5.1.5(e)"
+    non_sni: true
+    deskripsi: >-
+      Kombinasi tegangan izin dengan gempa untuk perencanaan teknis kebutuhan
+      fondasi; memakai kombinasi Ekstrem I SNI 1725:2016 dengan faktor beban
+      0,70 pada setiap beban gempa
+    # "di setiap beban gempa" mencakup gempa horizontal dan vertikal.
+    pengali_beban:
+      EQ: 0.70
+      EQV: 0.70
+  E1_K:
+    nama: "Ekstrem I saat konstruksi"
+    nama_mct: "Ekstrem I konstruksi"
+    turunan_dari: E1
+    # Awalan nama kombinasi di MCT. "E1_K" membuat nama seperti
+    # E1_K_PIER_MX_X000PP_VP (22 karakter) melewati batas MIDAS 20 karakter.
+    token_nama: EK
+    sumber: "PBM 13/P/BM/2025 Ps.5.1.7.2"
+    non_sni: true
+    kelompok: konstruksi
+    # Dibuat otomatis bila gempa saat konstruksi aktif; dapat dimatikan.
+    aktif_bawaan: true
+    wajib_beban: [EQK]
+    deskripsi: >-
+      Gempa saat pelaksanaan pada kantilever maksimum: spektrum konstruksi
+      (rencana / 2) dengan R x pengali per target, ditambah gempa vertikal
+      2/3 spektrum konstruksi tanpa R. Belum ada beban mati tambahan dan lalu
+      lintas.
+    faktor_pengganti:
+      LL: null
+      EQ: null
+      EQV: null
+      EQK: 1.00
+      EQKZ: 1.00
+      DIFF: gamma_MS
+      CEQ: gamma_MS
+    kecualikan: [MA]
+  # -------------------------------------------------------------------
+  # Masa konstruksi AASHTO LRFD (kelompok konstruksi_aashto): dibuat hanya bila
+  # opsi "Tinjau masa konstruksi" aktif. Edisi dipilih pengguna; faktor_edisi
+  # menimpa faktor bawaan (edisi 2020) dan "edisi" membatasi kombinasi pada
+  # edisi tertentu. WS -> EWK, DC -> beban permanen gamma_p tanpa MA, TU -> EUN,
+  # WA -> EU. Besaran beban konstruksi dimodelkan sendiri di MIDAS.
+  # -------------------------------------------------------------------
+  KA:
+    nama: "Konstruksi a (AASHTO)"
+    nama_mct: "Konstruksi a AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris a: beban mati, diferensial, beban hidup dan peralatan pelaksanaan.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: 1.00
+      U: null
+      CLL: 1.00
+      CEQ: 1.00
+      CLE: null
+      EWK: null
+      WUP: null
+      WE: null
+    kecualikan: [MA]
+  KB:
+    nama: "Konstruksi b (AASHTO)"
+    nama_mct: "Konstruksi b AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris b: segmen tidak seimbang, beban hidup dan peralatan pelaksanaan.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: null
+      U: 1.00
+      CLL: 1.00
+      CEQ: 1.00
+      CLE: null
+      EWK: null
+      WUP: null
+      WE: null
+    kecualikan: [MA]
+  KC:
+    nama: "Konstruksi c (AASHTO)"
+    nama_mct: "Konstruksi c AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris c: angin saat konstruksi dan angin angkat, tanpa beban hidup pelaksanaan.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: 1.00
+      U: null
+      CLL: null
+      CEQ: null
+      CLE: null
+      EWK: 1.00
+      WUP: 0.70
+      WE: null
+    faktor_edisi:
+      "2007":
+        EWK: 0.70
+    kecualikan: [MA]
+  KD:
+    nama: "Konstruksi d (AASHTO)"
+    nama_mct: "Konstruksi d AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris d: angin, angin angkat, dan angin pada peralatan dengan beban hidup pelaksanaan.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: 1.00
+      U: null
+      CLL: 1.00
+      CEQ: null
+      CLE: null
+      EWK: 1.00
+      WUP: 1.00
+      WE: 0.70
+    faktor_edisi:
+      "2007":
+        EWK: 0.70
+    kecualikan: [MA]
+  KE:
+    nama: "Konstruksi e (AASHTO)"
+    nama_mct: "Konstruksi e AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris e: segmen tidak seimbang dengan peralatan pelaksanaan dan angin.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: null
+      U: 1.00
+      CLL: 1.00
+      CEQ: 1.00
+      CLE: null
+      EWK: 1.00
+      WUP: null
+      WE: 0.30
+    faktor_edisi:
+      "2007":
+        EWK: 0.30
+    kecualikan: [MA]
+  KF:
+    nama: "Konstruksi f (AASHTO)"
+    nama_mct: "Konstruksi f AASHTO"
+    keadaan_batas: layan
+    sumber: "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Tabel 5.14.2.3.3-1"
+      "2020": "AASHTO 2020 Tabel 5.12.5.3.3-1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    deskripsi: >-
+      Kombinasi layan masa konstruksi baris f: beban longitudinal peralatan dengan peralatan pelaksanaan dan angin.
+    faktor:
+      gamma_p: 1.00
+      EU: 1.00
+      EUN: gamma_EUN
+      TG: gamma_TG
+      ES: gamma_ES
+      DIFF: null
+      U: null
+      CLL: 1.00
+      CEQ: 1.00
+      CLE: 1.00
+      EWK: 1.00
+      WUP: null
+      WE: 0.30
+    faktor_edisi:
+      "2007":
+        EWK: 0.30
+    kecualikan: [MA]
+  KK1:
+    nama: "Kekuatan konstruksi maksimum (AASHTO)"
+    nama_mct: "Kuat konstruksi maks AASHTO"
+    keadaan_batas: ultimit
+    sumber: "AASHTO 2020 Ps.5.12.5.3.4a"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Ps.5.14.2.3.4"
+      "2020": "AASHTO 2020 Ps.5.12.5.3.4a"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    tanpa_varian_gamma_p: true
+    deskripsi: >-
+      1,1(DC + DIFF) + 1,3(CEQ + CLL) + A + AI: pemeriksaan kekuatan kondisi
+      kecelakaan bangunan atas (edisi 2007 tanpa CLL).
+    # 1,1 hanya untuk DC (MS); prategang, susut/rangkak, dan beban permanen
+    # lain bukan DC sehingga tetap 1,0.
+    faktor_beban:
+      PR: 1.00
+      PR_SEC: 1.00
+      SH: 1.00
+      PL: 1.00
+      TA: 1.00
+    faktor:
+      gamma_p: 1.10
+      DIFF: 1.10
+      CEQ: 1.30
+      CLL: 1.30
+      A: 1.00
+      AI: 1.00
+    faktor_edisi:
+      "2007":
+        CLL: null
+    kecualikan: [MA]
+  KK2:
+    nama: "Kekuatan konstruksi minimum (AASHTO)"
+    nama_mct: "Kuat konstruksi min AASHTO"
+    keadaan_batas: ultimit
+    sumber: "AASHTO 2020 Ps.5.12.5.3.4a"
+    sumber_tabel:
+      "2007": "AASHTO 2007 Ps.5.14.2.3.4"
+      "2020": "AASHTO 2020 Ps.5.12.5.3.4a"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    tanpa_varian_gamma_p: true
+    deskripsi: >-
+      DC + CEQ + A + AI: pengaruh gaya minimum kondisi kecelakaan.
+    faktor:
+      gamma_p: 1.00
+      CEQ: 1.00
+      A: 1.00
+      AI: 1.00
+    kecualikan: [MA]
+  K1_K:
+    nama: "Kuat I saat konstruksi (bangunan bawah)"
+    nama_mct: "Kuat I konstruksi bawah"
+    turunan_dari: K1
+    sumber: "AASHTO 2020 Ps.5.12.5.3.4b; SNI 1725 Ps.6.2.1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    edisi: ["2020"]
+    deskripsi: >-
+      Kuat I untuk bangunan bawah selama konstruksi: DIFF dan CEQ ikut faktor
+      MS, WUP ikut faktor angin, CLL dan WE menggantikan beban lalu lintas dan
+      angin pada kendaraan; tanpa MA dan lalu lintas.
+    faktor_pengganti:
+      LL: null
+      DIFF: gamma_MS
+      CEQ: gamma_MS
+      CLL: 1.50
+    kecualikan: [MA]
+  K3_K:
+    nama: "Kuat III saat konstruksi (bangunan bawah)"
+    nama_mct: "Kuat III konstruksi bawah"
+    turunan_dari: K3
+    sumber: "AASHTO 2020 Ps.5.12.5.3.4b; SNI 1725 Ps.6.2.1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    edisi: ["2020"]
+    deskripsi: >-
+      Kuat III untuk bangunan bawah selama konstruksi: DIFF dan CEQ ikut faktor
+      MS, WUP ikut faktor angin, CLL dan WE menggantikan beban lalu lintas dan
+      angin pada kendaraan; tanpa MA dan lalu lintas.
+    faktor_pengganti:
+      LL: null
+      DIFF: gamma_MS
+      CEQ: gamma_MS
+      EWS: null
+      EWK: 1.40
+      WUP: 1.40
+    kecualikan: [MA]
+  K5_K:
+    nama: "Kuat V saat konstruksi (bangunan bawah)"
+    nama_mct: "Kuat V konstruksi bawah"
+    turunan_dari: K5
+    sumber: "AASHTO 2020 Ps.5.12.5.3.4b; SNI 1725 Ps.6.2.1"
+    non_sni: true
+    kelompok: konstruksi_aashto
+    aktif_bawaan: true
+    edisi: ["2020"]
+    deskripsi: >-
+      Kuat V untuk bangunan bawah selama konstruksi: DIFF dan CEQ ikut faktor
+      MS, WUP ikut faktor angin, CLL dan WE menggantikan beban lalu lintas dan
+      angin pada kendaraan; tanpa MA dan lalu lintas.
+    faktor_pengganti:
+      LL: null
+      DIFF: gamma_MS
+      CEQ: gamma_MS
+      EWS: null
+      EWK: 0.40
+      WUP: 0.40
+      EWL: null
+      WE: 1.00
+    kecualikan: [MA]
+
+# ---------------------------------------------------------------------
+# Tabel gamma_p (faktor beban permanen)
+# Kolom: layan / ultimit_biasa / ultimit_terkurangi
+# ---------------------------------------------------------------------
+tabel_3:
+  judul: "Faktor beban untuk berat sendiri (MS)"
+  sumber: "Tabel 3"
+  nilai:
+    baja: {layan: 1.00, ultimit_biasa: 1.10, ultimit_terkurangi: 0.90}
+    aluminium: {layan: 1.00, ultimit_biasa: 1.10, ultimit_terkurangi: 0.90}
+    beton_pracetak: {layan: 1.00, ultimit_biasa: 1.20, ultimit_terkurangi: 0.85}
+    beton_cor_di_tempat: {layan: 1.00, ultimit_biasa: 1.30, ultimit_terkurangi: 0.75}
+    kayu: {layan: 1.00, ultimit_biasa: 1.40, ultimit_terkurangi: 0.70}
+  label:
+    baja: "Baja"
+    aluminium: "Aluminium"
+    beton_pracetak: "Beton pracetak"
+    beton_cor_di_tempat: "Beton dicor di tempat"
+    kayu: "Kayu"
+
+tabel_4:
+  judul: "Faktor beban untuk beban mati tambahan (MA)"
+  sumber: "Tabel 4"
+  nilai:
+    umum: {layan: 1.00, ultimit_biasa: 2.00, ultimit_terkurangi: 0.70}
+    umum_utilitas: {layan: 1.30, ultimit_biasa: 2.00, ultimit_terkurangi: 0.70}
+    khusus_terawasi: {layan: 1.00, ultimit_biasa: 1.40, ultimit_terkurangi: 0.80}
+  label:
+    umum: "Umum"
+    umum_utilitas: "Umum - termasuk utilitas"
+    khusus_terawasi: "Khusus (terawasi)"
+
+tabel_5:
+  judul: "Faktor beban untuk tekanan tanah (TA)"
+  sumber: "Tabel 5"
+  nilai:
+    V: {layan: 1.00, ultimit_biasa: 1.25, ultimit_terkurangi: 0.80}
+    A: {layan: 1.00, ultimit_biasa: 1.25, ultimit_terkurangi: 0.80}
+    P: {layan: 1.00, ultimit_biasa: 1.40, ultimit_terkurangi: 0.70}
+    D: {layan: 1.00, ultimit_biasa: 1.00, ultimit_terkurangi: 1.00}
+  label:
+    V: "Tekanan tanah vertikal"
+    A: "Tekanan tanah lateral aktif"
+    P: "Tekanan tanah lateral pasif"
+    D: "Tekanan tanah lateral diam"
+  catatan:
+    D: >-
+      SNI Tabel 5 menyatakan tekanan tanah lateral diam umumnya tidak
+      ditinjau pada keadaan ultimit. Tools memakai 1,00 sebagai nilai
+      netral; aktifkan varian ini hanya bila memang ditinjau.
+
+tabel_10:
+  judul: "Faktor beban untuk pengaruh tetap pelaksanaan (PL)"
+  sumber: "Tabel 10"
+  nilai:
+    default: {layan: 1.00, ultimit_biasa: 1.00, ultimit_terkurangi: 1.00}
+
+tabel_21:
+  judul: "Faktor beban untuk susut & rangkak (SH)"
+  sumber: "Tabel 21"
+  nilai:
+    default: {layan: 1.00, ultimit_biasa: 0.50, ultimit_terkurangi: 0.50}
+    # SNI 1725 Ps.6.1: 0,50 hanya boleh untuk jembatan non-segmental dengan
+    # inersia bruto pilar beton; pilar baja (dan analisis inersia retak /
+    # efektif, AASHTO 2020 Tabel 3.4.1-3) memakai 1,00.
+    inersia_efektif: {layan: 1.00, ultimit_biasa: 1.00, ultimit_terkurangi: 1.00}
+  label:
+    default: "SNI Tabel 21 - non-segmental, inersia bruto"
+    inersia_efektif: "Inersia efektif / retak atau pilar baja"
+  # Pilihan pengguna (opsi_kombinasi.faktor_sh). "ikut" mengambil faktor
+  # gamma_p tipe beban lain: AASHTO 2020 Tabel 3.4.1-3 - pada jembatan
+  # segmental CR dan SH difaktorkan gamma_p DC karena analisis efek jangka
+  # panjangnya nonlinier.
+  opsi:
+    sni: {baris: default, sumber: "Tabel 21"}
+    inersia_efektif:
+      baris: inersia_efektif
+      sumber: "SNI 1725 Ps.6.1; AASHTO 2020 Tabel 3.4.1-3 (I efektif / pilar baja)"
+    segmental:
+      ikut: MS
+      sumber: "AASHTO 2020 Tabel 3.4.1-3 (segmental: gamma_p DC)"
+
+tabel_22:
+  judul: "Faktor beban untuk prategang (PR, PR_SEC)"
+  sumber: "Tabel 22"
+  nilai:
+    default: {layan: 1.00, ultimit_biasa: 1.00, ultimit_terkurangi: 1.00}
+
+tabel_32:
+  judul: "Faktor beban untuk gesekan perletakan (BF)"
+  sumber: "Tabel 32"
+  nilai:
+    default: {layan: 1.00, ultimit_biasa: 1.30, ultimit_terkurangi: 0.80}
+
+# ---------------------------------------------------------------------
+# Faktor beban hidup ultimit (Tabel 12 untuk TD, Tabel 13 untuk TT)
+# ---------------------------------------------------------------------
+tabel_12_13:
+  judul: "Faktor beban untuk beban lajur D (TD) dan truk T (TT)"
+  sumber: "Tabel 12 & 13"
+  nilai:
+    beton: {layan: 1.00, ultimit_biasa: 1.80, ultimit_terkurangi: 1.80}
+    boks_girder_baja: {layan: 1.00, ultimit_biasa: 2.00, ultimit_terkurangi: 2.00}
+
+# ---------------------------------------------------------------------
+# Faktor turunan lain (Lampiran A - "Faktor lain")
+# ---------------------------------------------------------------------
+gamma_TG:
+  judul: "Faktor beban temperatur gradien"
+  sumber: "Tabel 1 / Pasal 9.3.1(2)"
+  ultimit: 0.00
+  ekstrem: 0.00
+  fatik: 0.00
+  layan_tanpa_beban_hidup: 1.00
+  layan_dengan_beban_hidup: 0.50
+
+gamma_ES:
+  judul: "Faktor beban penurunan"
+  sumber: "Tabel 17"
+  # Tabel 17: keadaan batas layan 1,0; ultimit N/A (tidak diterapkan).
+  # null berarti penurunan tidak ditinjau pada kombinasi tersebut, walaupun
+  # kolomnya bertuliskan gamma_ES di Tabel 1.
+  layan: 1.00
+  ultimit: null
+  ekstrem: null
+  fatik: null
+
+gamma_EUN:
+  judul: "Faktor beban temperatur seragam"
+  sumber: "Tabel 1"
+  ultimit: {gaya: 0.50, deformasi: 1.20}
+  ekstrem: {gaya: 0.50, deformasi: 1.20}
+  layan: {gaya: 1.00, deformasi: 1.20}
+  fatik: {gaya: 0.00, deformasi: 0.00}
+
+gamma_EQ:
+  judul: "Faktor beban hidup pada kombinasi gempa"
+  sumber: "Pasal 6.1"
+  nilai:
+    sangat_penting: 0.50
+    penting: 0.30
+    standar: 0.00
+  label:
+    sangat_penting: "Jembatan sangat penting"
+    penting: "Jembatan penting"
+    standar: "Jembatan standar"
+
+# Opsi non-SNI, default nonaktif, dicatat sebagai DEVIASI bila dipakai.
+opsi_kuat_iv_aashto:
+  judul: "gamma_p Kuat IV = 1,50 (praktik AASHTO Strength IV)"
+  sumber: "AASHTO LRFD - di luar SNI 1725:2016"
+  nilai: 1.50
+  # AASHTO Strength IV memakai 1,50 untuk beban mati komponen (DC) dan beban
+  # mati permukaan/utilitas (DW). Padanan SNI: MS dan MA. Beban permanen lain
+  # (TA, PR, PL, SH) tetap memakai nilai tabelnya masing-masing.
+  berlaku_untuk: [MS, MA]
+  hanya_varian: biasa
+
+# ---------------------------------------------------------------------
+# Tabel 11 - Jumlah lajur lalu lintas rencana
+# batas dalam mm; "maks" null = tanpa batas atas
+# ---------------------------------------------------------------------
+tabel_11:
+  judul: "Jumlah lajur lalu lintas rencana"
+  sumber: "Tabel 11"
+  tanpa_median:
+    - {min: 3000, maks: 5250, n: 1, tipe: "Satu lajur"}
+    - {min: 5250, maks: 7500, n: 2, tipe: "Dua arah tanpa median"}
+    - {min: 7500, maks: 10000, n: 3, tipe: "Dua arah tanpa median"}
+    - {min: 10000, maks: 12500, n: 4, tipe: "Dua arah tanpa median"}
+    - {min: 12500, maks: 15250, n: 5, tipe: "Dua arah tanpa median"}
+    - {min: 15250, maks: null, n: 6, tipe: "Dua arah tanpa median"}
+  dengan_median:
+    - {min: 5500, maks: 8000, n: 2, tipe: "Dua arah dengan median"}
+    - {min: 8250, maks: 10750, n: 3, tipe: "Dua arah dengan median"}
+    - {min: 11000, maks: 13500, n: 4, tipe: "Dua arah dengan median"}
+    - {min: 13750, maks: 16250, n: 5, tipe: "Dua arah dengan median"}
+    - {min: 16500, maks: null, n: 6, tipe: "Dua arah dengan median"}
+  lebar_lajur_nominal_mm: 2750
+
+tabel_14:
+  judul: "Faktor kepadatan lajur"
+  sumber: "Tabel 14"
+  catatan: "Tidak berlaku untuk keadaan batas fatik & fraktur (Pasal 8.4.3)"
+  nilai:
+    1: 1.20
+    2: 1.00
+    3: 1.00
+    4: 1.00
+    5: 1.00
+    6: 1.00
+
+# ---------------------------------------------------------------------
+# Beban lajur "D" (Pasal 8.3) dan FBD (Pasal 8.6)
+# ---------------------------------------------------------------------
+beban_lajur_d:
+  sumber: "Pasal 8.3.1"
+  btr:
+    # L <= l_batas_m : q = q_kpa_dasar
+    # L >  l_batas_m : q = q_kpa_dasar * (koef_a + koef_b / L)
+    q_kpa_dasar: 9.0
+    l_batas_m: 30.0
+    koef_a: 0.5
+    koef_b: 15.0
+  bgt:
+    p_kn_per_m: 49.0
+    sumber: "Pasal 8.3.1"
+
+fbd:
+  judul: "Faktor beban dinamis"
+  sumber: "Pasal 8.6"
+  catatan: "Hanya dikenakan pada BGT, tidak pada BTR"
+  le_bawah_m: 50.0
+  le_atas_m: 90.0
+  nilai_bawah_persen: 40.0
+  nilai_atas_persen: 30.0
+  truk_t_persen: 30.0
+
+# ---------------------------------------------------------------------
+# Gaya rem (Pasal 8.7)
+# TB per lajur = terbesar dari 25 % berat gandar truk desain, atau 5 % berat
+# truk rencana ditambah BTR. Bekerja pada lajur searah, dikali faktor jumlah
+# lajur (Tabel 14), horizontal 1,8 m di atas permukaan jalan.
+# ---------------------------------------------------------------------
+# ---------------------------------------------------------------------
+# Gaya sentrifugal (Pasal 8.8)
+# C = f . v^2 / (g . R), TR per lajur = C x berat gandar truk rencana.
+# f = 4/3 untuk keadaan batas selain fatik, 1,0 untuk fatik. Bekerja
+# horizontal 1,8 m di atas permukaan jalan; faktor kepadatan lajur (Tabel 14)
+# berlaku. Satu load case TR_n dipakai semua kombinasi, jadi besarannya
+# dihitung dengan f selain fatik dan kombinasi fatik mengoreksinya.
+# ---------------------------------------------------------------------
+gaya_sentrifugal:
+  sumber: "Pasal 8.8"
+  berat_truk_kn: 500.0
+  f_selain_fatik: 1.3333333333333333   # 4/3
+  f_fatik: 1.0
+  g_mps2: 9.8
+  tinggi_di_atas_jalan_m: 1.8
+
+gaya_rem:
+  sumber: "Pasal 8.7"
+  berat_truk_kn: 500.0          # truk desain "T": 50 + 225 + 225 kN
+  persen_gandar_truk: 25.0
+  persen_truk_btr: 5.0
+  tinggi_di_atas_jalan_m: 1.8
+
+# ---------------------------------------------------------------------
+# Beban angin (Pasal 9.6)
+# V_DZ = 2,5 V0 (V10/VB) ln(Z/Z0) untuk Z > 10 m, selain itu V_DZ = V10.
+# P_D = P_B (V_DZ/VB)^2. Struktur atas bertipe gelagar memakai kolom gelagar
+# Tabel 30 (lateral, longitudinal) per sudut serang; gaya total tidak kurang
+# dari 4,4 kN/m. SNI menulis "4,4 kN/mm" - jelas salah satuan (AASHTO
+# 0,30 klf = 4,4 kN/m), lihat OQ-17.
+# Angin pada kendaraan: 1,46 kN/m (Tabel 31 untuk sudut serang), 1,8 m di
+# atas permukaan jalan.
+# ---------------------------------------------------------------------
+tekanan_tanah:
+  sumber: "Pasal 7.4"
+  # Ps.7.4: beban lalu lintas di atas urukan setara tanah setebal 0,7 m.
+  tebal_setara_lalu_lintas_m: 0.7
+  # Ps.7.4.4.9: gamma_eq tidak kurang dari 4,8 kN/m3; Tabel 7 untuk H <= 6 m.
+  gamma_eq_min_kn_m3: 4.8
+  fluida_tinggi_maks_m: 6.0
+  # Tabel 6 - sudut geser antara material (derajat), [min, maks].
+  tabel_6:
+    beton_batuan: {label: "Beton pada batuan", delta_deg: [35, 35]}
+    beton_kerikil: {label: "Beton pada kerikil, kerikil-pasir, pasir kasar", delta_deg: [29, 31]}
+    beton_pasir_medium: {label: "Beton pada pasir halus-medium, pasir kelanauan, kerikil kelanauan/berlempung", delta_deg: [24, 29]}
+    beton_pasir_halus: {label: "Beton pada pasir halus, pasir kelanauan/berlempung halus-medium", delta_deg: [19, 24]}
+    beton_lanau: {label: "Beton pada lanau kepasiran halus, lanau non plastis", delta_deg: [17, 19]}
+    beton_lempung_keras: {label: "Beton pada lempung prakonsolidasi/residual sangat teguh-keras", delta_deg: [22, 26]}
+    beton_lempung_teguh: {label: "Beton pada lempung agak teguh-teguh, lempung kelanauan", delta_deg: [17, 19]}
+    baja_kerikil: {label: "Turap baja pada kerikil, kerikil-pasir, batuan bergradasi baik", delta_deg: [22, 22]}
+    baja_pasir: {label: "Turap baja pada pasir, pasir-kerikil berlanau, batuan keras seragam", delta_deg: [17, 17]}
+    baja_pasir_lanau: {label: "Turap baja pada pasir berlanau, kerikil/pasir bercampur lanau/lempung", delta_deg: [14, 14]}
+    baja_lanau: {label: "Turap baja pada lanau kepasiran halus, lanau non plastis", delta_deg: [11, 11]}
+    pracetak_kerikil: {label: "Beton pracetak/turap beton pada kerikil, kerikil-pasir", delta_deg: [22, 26]}
+    pracetak_pasir: {label: "Beton pracetak/turap beton pada pasir, pasir-kerikil berlanau", delta_deg: [17, 22]}
+    pracetak_pasir_lanau: {label: "Beton pracetak/turap beton pada pasir berlanau, kerikil/pasir berlempung", delta_deg: [17, 17]}
+    pracetak_lanau: {label: "Beton pracetak/turap beton pada lanau kepasiran halus, lanau non plastis", delta_deg: [14, 14]}
+  # Tabel 7 - berat satuan fluida ekivalen (kN/m3): [diam, aktif] untuk
+  # timbunan datar (beta = 0) dan timbunan beta = 25 derajat; aktif pada
+  # Delta/H = 1/240.
+  tabel_7:
+    lepas: {label: "Pasir atau kerikil lepas/gembur", datar: [8.80, 6.40], miring_25: [10.40, 8.00]}
+    medium: {label: "Pasir atau kerikil padat medium", datar: [8.00, 5.68], miring_25: [9.60, 7.20]}
+    padat: {label: "Pasir atau kerikil padat", datar: [7.20, 4.80], miring_25: [8.80, 6.40]}
+  tabel_7_beta_miring_deg: 25
+  # Tabel 8 - h_eq kepala jembatan tegak lurus lalu lintas: [tinggi_m, heq_m].
+  tabel_8: [[1.5, 1.2], [3.0, 0.9], [6.0, 0.6]]
+  # Tabel 9 - h_eq dinding penahan paralel lalu lintas, per jarak muka
+  # belakang dinding ke tepi lalu lintas: 0 m dan 0,3 m atau lebih.
+  tabel_9:
+    jarak_0: [[1.5, 1.5], [3.0, 1.2], [6.0, 0.6]]
+    jarak_0_3: [[1.5, 0.6], [3.0, 0.6], [6.0, 0.6]]
+  tabel_9_jarak_batas_m: 0.3
+  # Faktor reduksi R dari kp (tabel pada Gambar 2 dan 3, Ps.7.4.4.8): kp untuk
+  # delta/phi' tertentu = R x kp yang dibaca dari kurva delta/phi' = -1.
+  # Nilai diambil dari tabel Gambar 3; pada Gambar 2 baris phi' 20 dan 25
+  # tampak tertukar dan memuat salah cetak (".062 .024"). Baris phi' 45 kolom
+  # -0,2 tertulis 0,339 (sama dengan kolom -0,3) di kedua gambar; nilai
+  # dipertahankan sesuai SNI.
+  faktor_reduksi_kp:
+    rasio_delta_phi: [-0.7, -0.6, -0.5, -0.4, -0.3, -0.2, -0.1, 0.0]
+    baris:
+      - [10, [0.978, 0.962, 0.946, 0.929, 0.912, 0.898, 0.881, 0.864]]
+      - [15, [0.961, 0.934, 0.907, 0.881, 0.854, 0.830, 0.803, 0.775]]
+      - [20, [0.939, 0.901, 0.862, 0.824, 0.787, 0.752, 0.716, 0.678]]
+      - [25, [0.912, 0.860, 0.808, 0.759, 0.711, 0.666, 0.620, 0.574]]
+      - [30, [0.878, 0.811, 0.746, 0.686, 0.627, 0.574, 0.520, 0.467]]
+      - [35, [0.836, 0.752, 0.674, 0.603, 0.536, 0.475, 0.417, 0.362]]
+      - [40, [0.783, 0.682, 0.592, 0.512, 0.439, 0.375, 0.316, 0.262]]
+      - [45, [0.718, 0.600, 0.500, 0.414, 0.339, 0.339, 0.221, 0.174]]
+
+beban_angin:
+  sumber: "Pasal 9.6"
+  tabel_28:
+    lahan_terbuka: {v0_kmh: 13.2, z0_mm: 70}
+    sub_urban: {v0_kmh: 17.6, z0_mm: 1000}
+    kota: {v0_kmh: 19.3, z0_mm: 2500}
+  vb_min_kmh: 90.0
+  vb_maks_kmh: 126.0
+  vb_default_kmh: 126.0
+  z_batas_m: 10.0
+  # Tabel 30, kolom gelagar: [lateral, longitudinal] dalam MPa.
+  tabel_30_gelagar:
+    0: [0.0024, 0.0000]
+    15: [0.0021, 0.0003]
+    30: [0.0020, 0.0006]
+    45: [0.0016, 0.0008]
+    60: [0.0008, 0.0009]
+  minimum_gelagar_kn_m: 4.4
+  # Tabel 30, kolom rangka, kolom, dan pelengkung: [lateral, longitudinal] MPa.
+  # Nilai 0 derajat 0,0036 = tekan 0,0024 + hisap 0,0012 (Tabel 29).
+  tabel_30_rangka:
+    0: [0.0036, 0.0000]
+    15: [0.0034, 0.0006]
+    30: [0.0031, 0.0013]
+    45: [0.0023, 0.0020]
+    60: [0.0011, 0.0024]
+  # Tabel 29 - tekanan angin dasar per komponen bangunan atas, dan kolom
+  # Tabel 30 yang dipakai untuk sudut serang. Minimum gaya total Ps.9.6.1.1:
+  # rangka / pelengkung 4,4 kN/m tekan + 2,2 kN/m hisap (dipakai sebagai
+  # total 6,6 kN/m karena beban ditulis satu garis tekan + hisap); balok 4,4.
+  tabel_29:
+    balok:
+      nama: "Balok / gelagar"
+      tekan_mpa: 0.0024
+      hisap_mpa: null
+      tabel_30: tabel_30_gelagar
+      minimum_kn_m: 4.4
+    rangka:
+      nama: "Rangka, kolom, dan pelengkung"
+      tekan_mpa: 0.0024
+      hisap_mpa: 0.0012
+      tabel_30: tabel_30_rangka
+      minimum_kn_m: 6.6
+    permukaan_datar:
+      nama: "Permukaan datar"
+      tekan_mpa: 0.0019
+      hisap_mpa: null
+      # Tabel 30 tidak memuat permukaan datar: kolom gelagar diskalakan
+      # 0,0019 / 0,0024 sehingga rasio lateral / longitudinal per sudut tetap.
+      # Minimum 4,4 kN/m seperti balok (keputusan pengguna, konservatif).
+      tabel_30: tabel_30_gelagar
+      skala_dari_tekan: true
+      minimum_kn_m: 4.4
+  # Tabel 31: [tegak lurus, sejajar] dalam N/mm (= kN/m).
+  tabel_31_kendaraan:
+    0: [1.46, 0.00]
+    15: [1.28, 0.18]
+    30: [1.20, 0.35]
+    45: [0.96, 0.47]
+    60: [0.50, 0.55]
+  tinggi_ewl_m: 1.8
+  # Angin saat konstruksi (PBM 13/P/BM/2025 Ps.5.1.9 dan 5.1.9.3 l): periode
+  # ulang 30 tahun. Besaran aksi M_i/M_0 = ln R_i / ln R_0 dikenakan pada
+  # kecepatan, sehingga tekanan dikali kuadratnya: (ln 30 / ln 50)^2 = 0,756.
+  periode_ulang_rencana_tahun: 50
+  periode_ulang_konstruksi_tahun: 30
+
+# ---------------------------------------------------------------------
+# Gempa (SNI 2833:2008 / PRD 6.6.4 & 7.4)
+# ---------------------------------------------------------------------
+gempa:
+  rasio_ortogonal_default: 0.30
+  sudut_default_deg: [0]
+  target_desain_default:
+    - {nama: "STR", R: 1.0, deskripsi: "Struktur atas", load_case_permanen: [MS, MA, PR_SEC, SH]}
+    - {nama: "PIER", R: 3.0, deskripsi: "Pilar", load_case_permanen: [MS, MA, PR_SEC, SH], pengali_r_konstruksi: 1.5}
+    - {nama: "PDS", R: 1.0, rasio_ortogonal_khusus: 0.10, deskripsi: "Pondasi / sendi plastis", load_case_permanen: [MS, MA, PR, PR_SEC, SH], untuk_asd: true}
+
+# ---------------------------------------------------------------------
+# Batasan penulisan MCT (PRD 5.3, 8.3). Batas pasti MIDAS belum diketahui:
+# nama 32 karakter dan deskripsi 79 karakter terbukti diterima, deskripsi
+# 108 karakter ditolak; titik batas sebenarnya ada di antaranya (OQ-1).
+# ---------------------------------------------------------------------
+batas_mct:
+  # Terbukti di MIDAS Civil NX: "The permitted number of characters to be
+  # entered for Load Combination Name ... is 20". Batas yang sama dipakai
+  # untuk nama load case agar aman; nama lebih panjang dipendekkan otomatis.
+  panjang_nama_maks: 20
+  # Field DESC *STLDCASE / *LOADCOMB. Batas pasti MIDAS belum terverifikasi:
+  # deskripsi 79 karakter terbukti diterima, 108 karakter ditolak. Teks yang
+  # lebih panjang dipotong di batas kata dan dilaporkan validator V-21.
+  panjang_deskripsi_maks: 80
+  desimal_maks: 4
+  pasangan_per_baris: 4
+
+# ---------------------------------------------------------------------
+# Kode ANAL untuk merujuk load COMBINATION, berbeda per tab desain MIDAS.
+# Tiap tab punya daftar kombinasinya sendiri, dan kode inilah yang memberi
+# tahu MIDAS daftar mana yang harus dibaca. Konsekuensinya, combo perantara
+# wajib ditulis ulang di setiap tab yang merujuknya.
+# Baris ST/RS/SM (load case statik) tidak terpengaruh.
+# ---------------------------------------------------------------------
+anal_combo_per_kind:
+  GEN: "CB"
+  CONC: "CBC"
+  STEEL: "CBS"

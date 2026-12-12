@@ -1,0 +1,251 @@
+"""Halaman Output: validasi, berkas hasil, dan pratinjau laporan PDF."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from nicegui import ui
+
+from ui_nicegui import komponen as k
+from ui_nicegui import shell
+from ui_nicegui.state import SESI
+
+IKON_BERKAS = {".mct": "integration_instructions", ".csv": "table_view", ".pdf": "picture_as_pdf"}
+FILTER = {"tingkat": "semua"}
+#: Berkas yang sedang dipratinjau dan kata kuncinya (bertahan selama sesi).
+PRATINJAU: dict[str, str] = {"berkas": "", "cari": ""}
+BARIS_PRATINJAU = 400
+
+
+def teks_pratinjau(isi: str, cari: str) -> tuple[str, str]:
+    """Potongan isi berkas bernomor baris beserta keterangannya."""
+    baris = isi.splitlines()
+    cari = cari.strip().lower()
+    if cari:
+        cocok = [(i + 1, b) for i, b in enumerate(baris) if cari in b.lower()]
+        teks = "\n".join(f"{no:>6}: {b}" for no, b in cocok[:BARIS_PRATINJAU])
+        if len(cocok) > BARIS_PRATINJAU:
+            teks += f"\n... {len(cocok) - BARIS_PRATINJAU} baris cocok lainnya tidak ditampilkan"
+        return teks, f"{len(cocok)} baris cocok dari {len(baris)} baris."
+    teks = "\n".join(f"{i + 1:>6}: {b}" for i, b in enumerate(baris[:BARIS_PRATINJAU]))
+    return (
+        teks,
+        f"{len(baris)} baris. Menampilkan {min(len(baris), BARIS_PRATINJAU)} baris pertama.",
+    )
+
+
+@ui.refreshable
+def _isi_berkas() -> None:
+    paket = SESI.paket
+    if paket is None:
+        return
+    nama = PRATINJAU["berkas"]
+    isi = paket.berkas.get(nama)
+    if isi is None:
+        return
+    if not isinstance(isi, str):
+        ui.label(
+            f"{nama} adalah berkas biner ({len(isi):,} byte) - simpan untuk membukanya."
+        ).classes("text-sm opacity-70")
+        return
+    teks, ket = teks_pratinjau(isi, PRATINJAU["cari"])
+    ui.label(ket).classes("text-xs opacity-70")
+    with ui.scroll_area().classes("w-full h-[420px] rounded-lg border border-gray-500/30"):
+        ui.label(teks).classes("font-mono text-xs whitespace-pre")
+
+
+def _pratinjau_berkas() -> None:
+    paket = SESI.paket
+    if paket is None:
+        return
+    teks = [n for n, v in paket.berkas.items() if isinstance(v, str)]
+    if PRATINJAU["berkas"] not in paket.berkas:
+        PRATINJAU["berkas"] = teks[0] if teks else ""
+    with ui.row().classes("w-full gap-3 no-wrap"):
+        ui.select(list(paket.berkas), label="Berkas", value=PRATINJAU["berkas"] or None).props(
+            "outlined dense"
+        ).classes("w-72").on_value_change(
+            lambda e: (PRATINJAU.update(berkas=e.value or ""), _isi_berkas.refresh())
+        )
+        ui.input(
+            "Cari di dalam berkas", value=PRATINJAU["cari"], placeholder="mis. K1_L3 atau EQ_X_000"
+        ).props("outlined dense clearable debounce=400").classes("flex-1").on_value_change(
+            lambda e: (PRATINJAU.update(cari=e.value or ""), _isi_berkas.refresh())
+        )
+    _isi_berkas()
+
+
+def baris_rekap() -> list[dict[str, object]]:
+    paket = SESI.paket
+    if paket is None:
+        return []
+    return [
+        {
+            "Nama": kb.nama,
+            "Dasar": kb.dasar,
+            "Keadaan": kb.keadaan_batas,
+            "Tab": "+".join(kb.tab_desain),
+            "Deviasi": "YA" if kb.ada_deviasi else "",
+            "Isi": "  ".join(f"{b.anal},{b.load_case},{b.faktor:g}" for b in kb.baris),
+        }
+        for kb in paket.hasil.kombinasi
+    ]
+
+
+async def _simpan_folder() -> None:
+    paket = SESI.paket
+    if paket is None:
+        return
+    if not shell.native():
+        ui.download.content(paket.zip_bytes(), f"sni_mct_{paket.hash8}.zip")
+        return
+    hasil = await shell.dialog_os("folder")
+    if not hasil:
+        return
+    folder = Path(hasil[0])
+    for nama, isi in paket.berkas.items():
+        (folder / nama).write_bytes(isi if isinstance(isi, bytes) else isi.encode("utf-8"))
+    ui.notify(
+        f"{len(paket.berkas)} berkas disimpan ke {folder}", type="positive", position="bottom-right"
+    )
+
+
+def _gaya(aktif: bool) -> str:
+    return "unelevated" if aktif else "outline"
+
+
+@ui.refreshable
+def _validasi() -> None:
+    paket = SESI.paket
+    assert paket is not None
+    temuan = paket.laporan.temuan
+    tingkat = FILTER["tingkat"]
+    with ui.row().classes("items-center gap-2"):
+        for nilai, label, warna in (
+            ("semua", f"Semua ({len(temuan)})", "primary"),
+            ("error", f"Error ({len(paket.laporan.error)})", "negative"),
+            ("warning", f"Peringatan ({len(paket.laporan.warning)})", "warning"),
+            ("info", f"Info ({len(paket.laporan.info)})", "info"),
+        ):
+            ui.button(
+                label, on_click=lambda n=nilai: (FILTER.update(tingkat=n), _validasi.refresh())
+            ).props(f"no-caps dense rounded {_gaya(tingkat == nilai)} color={warna}")
+    baris = [
+        {"Kode": t.kode, "Tingkat": t.tingkat, "Lokasi": t.lokasi, "Pesan": t.pesan}
+        for t in temuan
+        if tingkat == "semua" or t.tingkat == tingkat
+    ]
+    if not baris:
+        with ui.row().classes("items-center gap-2 text-positive py-2"):
+            ui.icon("verified")
+            ui.label("Tidak ada temuan.")
+        return
+    ui.aggrid(
+        {
+            "columnDefs": [
+                {"field": "Kode", "width": 90},
+                {"field": "Tingkat", "width": 100},
+                {"field": "Lokasi", "width": 180},
+                {"field": "Pesan", "flex": 1, "wrapText": True, "autoHeight": True},
+            ],
+            "rowData": baris,
+            "defaultColDef": {"sortable": True, "resizable": True},
+        },
+        auto_size_columns=False,
+    ).classes("w-full h-72")
+
+
+@ui.refreshable
+def _isi() -> None:
+    paket = SESI.paket
+    if paket is None:
+        with k.kartu(), ui.column().classes("w-full items-center py-10 gap-3"):
+            ui.icon("inventory_2", size="xl").classes("opacity-40")
+            ui.label("Belum ada hasil generate.").classes("text-lg")
+            ui.button("Generate sekarang", icon="bolt", on_click=shell.aksi_generate).props(
+                "unelevated no-caps color=primary"
+            )
+        return
+
+    if not SESI.paket_sesuai:
+        with ui.row().classes("w-full items-center gap-3 p-3 rounded-xl bg-amber-500/15"):
+            ui.icon("history", color="warning")
+            ui.label("Input berubah sejak generate terakhir - hasil di bawah sudah usang.").classes(
+                "flex-1"
+            )
+            ui.button("Generate ulang", icon="bolt", on_click=shell.aksi_generate).props(
+                "unelevated no-caps color=warning dense"
+            )
+
+    lap = paket.laporan
+    with ui.row().classes("w-full gap-3"):
+        k.metrik(
+            "Kombinasi",
+            f"{paket.hasil.jumlah:,}".replace(",", "."),
+            f"hash {paket.hash8}",
+            "functions",
+        )
+        k.metrik("Berkas", str(len(paket.berkas)), "MCT, CSV, PDF", "folder_zip")
+        k.metrik(
+            "Error", str(len(lap.error)), "memblokir impor" if lap.error else "tidak ada", "cancel"
+        )
+        k.metrik("Peringatan", str(len(lap.warning)), f"{len(lap.info)} info", "error")
+
+    with ui.row().classes("w-full gap-5 items-start"):
+        with k.kartu("Berkas hasil", "folder", kelas="flex-1 min-w-[420px]"):
+            with ui.row().classes("gap-2"):
+                label = "Simpan semua ke folder" if shell.MODE["native"] else "Unduh semua (ZIP)"
+                ui.button(label, icon="download", on_click=_simpan_folder).props(
+                    "unelevated no-caps color=primary"
+                )
+            with ui.list().props("separator").classes("w-full"):
+                for nama, isi in paket.berkas.items():
+                    ukuran = len(isi) if isinstance(isi, bytes) else len(isi.encode("utf-8"))
+                    with ui.item():
+                        with ui.item_section().props("avatar"):
+                            ui.icon(IKON_BERKAS.get(Path(nama).suffix, "description")).classes(
+                                "text-primary"
+                            )
+                        with ui.item_section():
+                            ui.item_label(nama)
+                            ui.item_label(f"{ukuran / 1024:,.1f} KB").props("caption")
+                        with ui.item_section().props("side"):
+                            data = isi if isinstance(isi, bytes) else isi.encode("utf-8")
+                            ui.button(
+                                icon="save_alt",
+                                on_click=lambda n=nama, d=data: shell.simpan_bytes(n, d),
+                            ).props("flat round dense").tooltip("Simpan berkas")
+        with k.kartu("Hasil validasi", "rule", kelas="flex-[1.4] min-w-[480px]"):
+            _validasi()
+
+    with k.kartu(
+        "Pratinjau berkas", "plagiarism", "Isi MCT / CSV hasil generate, dengan pencarian"
+    ):
+        _pratinjau_berkas()
+
+    with k.kartu(
+        "Rekap kombinasi",
+        "list_alt",
+        "Satu baris per kombinasi, dengan tab tujuan dan deviasi (F-11.2)",
+    ):
+        rekap = baris_rekap()
+        if rekap:
+            per_dasar: dict[str, int] = {}
+            for r in rekap:
+                per_dasar[str(r["Dasar"])] = per_dasar.get(str(r["Dasar"]), 0) + 1
+            with ui.row().classes("gap-2 flex-wrap"):
+                for dasar, n in per_dasar.items():
+                    ui.chip(f"{dasar}: {n}").props("outline dense")
+            k.tabel(rekap, tinggi="h-96")
+
+    if "laporan.pdf" in paket.berkas:
+        with k.kartu("Pratinjau laporan", "picture_as_pdf", "Laporan Typst dengan dasar teori SNI"):
+            ui.element("iframe").props(f'src="/berkas/laporan.pdf?h={paket.hash8}"').classes(
+                "w-full rounded-lg border-0"
+            ).style("height: 78vh")
+
+
+def halaman() -> None:
+    k.judul_halaman("Output", "Validasi, berkas MCT / CSV, dan laporan PDF", "inventory_2")
+    _isi()
+    SESI.dengar(_isi.refresh)
