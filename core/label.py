@@ -177,6 +177,10 @@ LABEL_BEBAN_HIDUP_TANAH = {
     "tebal_0_7": "Tanah setebal 0,7 m (Ps.7.4)",
     "tidak": "Tidak ditinjau",
 }
+LABEL_SUMBER_AS = {
+    "spektrum": "Spektrum SNI 2833: A_s = F_PGA x PGA (halaman Gempa)",
+    "manual": "Isian manual",
+}
 LABEL_KP_MODE = {
     "rumus": "Rumus: Rankine (delta = 0) atau Coulomb (delta <= phi'/2)",
     "grafik": "Dari Gambar 2 / 3: kp (delta/phi' = -1) x faktor reduksi R",
@@ -388,6 +392,12 @@ ASUMSI_TERBUKA = [
         "kp dari rumus Rankine (delta = 0) / Coulomb (delta <= phi'/2), bukan grafik Gambar 2 / 3",
         "halaman Tekanan Tanah > kp manual",
     ),
+    (
+        "OQ-30",
+        "Tekanan pasif gempa E_PE (SNI 2833 Pers.77-78) tidak dihitung; Pers.78 diduga salah "
+        "cetak tanda",
+        "halaman Tekanan Tanah > Tekanan tanah akibat gempa",
+    ),
 ]
 
 #: Tempat diskusi dan pelacakan tiap asumsi terbuka. Nomor OQ adalah ID tetap;
@@ -421,6 +431,7 @@ ISSUE_OQ: dict[str, int] = {
     "OQ-27": 28,
     "OQ-28": 29,
     "OQ-29": 30,
+    "OQ-30": 31,
 }
 
 

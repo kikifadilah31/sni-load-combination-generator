@@ -12,6 +12,10 @@ Modul ini menghitung, per meter lebar dinding:
   termasuk baji tanah di atas muka belakang yang miring (theta != 90);
 - resultan, lengan, dan nilai terfaktor Tabel 5.
 
+Bila load case EAE aktif, ditambahkan varian AE: inkremen dinamis tekanan tanah
+aktif gempa Mononobe-Okabe (SNI 2833:2016 Ps.9.6, Pers.75-76, 79),
+Delta E_AE = E_AE - E_A, berdistribusi segitiga terbalik.
+
 Metode fluida ekivalen (Ps.7.4.4.9, Tabel 7) dapat menggantikan koefisien
 untuk varian A dan D. Tekanan air bukan TA: dilaporkan, tetapi tidak dikalikan
 faktor Tabel 5. Modul ini murni perhitungan: tidak meng-import antarmuka dan
@@ -44,6 +48,7 @@ LABEL_KOMPONEN = {
     "air": "Tekanan air",
     "pasif": "Tanah pasif",
     "berat_tumit": "Tanah di atas tumit",
+    "gempa": "Inkremen dinamis ΔE_AE",
 }
 
 Titik = tuple[float, float]
@@ -84,6 +89,30 @@ def ka_coulomb(phi_deg: float, delta_deg: float, beta_deg: float, theta_deg: flo
         raise GeometriTidakValid("Sudut theta, delta, dan beta tidak membentuk baji yang sah.")
     gam = (1.0 + math.sqrt(math.sin(phi + delta) * math.sin(phi - beta) / penyebut_akar)) ** 2
     return math.sin(theta + phi) ** 2 / (gam * math.sin(theta) ** 2 * math.sin(theta - delta))
+
+
+def kae_mononobe_okabe(
+    phi_deg: float, delta_deg: float, i_deg: float, beta_a_deg: float, theta_s_deg: float
+) -> float:
+    """Koefisien tekanan aktif seismik K_AE (SNI 2833:2016 Pers.76).
+
+    ``beta_a_deg`` kemiringan dinding terhadap vertikal (= 90 - theta SNI 1725),
+    ``i_deg`` kemiringan timbunan, ``theta_s_deg`` = arctan(k_h / (1 - k_v)).
+    Dengan theta_s = 0 hasilnya sama dengan ka Coulomb.
+    """
+    phi, delta, i, ba, th = (_rad(x) for x in (phi_deg, delta_deg, i_deg, beta_a_deg, theta_s_deg))
+    if phi_deg - theta_s_deg - i_deg < 0:
+        raise GeometriTidakValid(
+            f"phi' - theta - i = {phi_deg:g} - {theta_s_deg:.2f} - {i_deg:g} < 0: percepatan "
+            "gempa terlalu besar untuk kemiringan timbunan ini, rumus Mononobe-Okabe (SNI 2833 "
+            "Pers.76) tidak terdefinisi."
+        )
+    c1 = math.cos(delta + th + ba)
+    c2 = math.cos(i - ba)
+    if c1 <= 0 or c2 <= 0:
+        raise GeometriTidakValid("Sudut dinding, delta, dan theta tidak membentuk baji yang sah.")
+    akar = math.sqrt(math.sin(delta + phi) * math.sin(phi - th - i) / (c1 * c2))
+    return math.cos(phi - th - ba) ** 2 / (math.cos(th) * math.cos(ba) ** 2 * c1) / (1 + akar) ** 2
 
 
 def kp_rankine(phi_deg: float) -> float:
@@ -292,7 +321,9 @@ def _faktor(varian: str) -> dict[str, float]:
 
 
 #: Nama singkat varian untuk tabel rekap.
-NAMA_VARIAN = {"A": "Aktif", "D": "Diam", "P": "Pasif", "V": "Vertikal"}
+NAMA_VARIAN = {"A": "Aktif", "D": "Diam", "P": "Pasif", "V": "Vertikal", "AE": "Gempa aktif"}
+#: Varian AE tidak memakai Tabel 5: load case EAE hanya ikut Ekstrem I dengan faktor 1,0.
+LABEL_AE = "Tekanan tanah aktif gempa (inkremen dinamis, SNI 2833 Ps.9.6)"
 
 
 def _label_varian(varian: str) -> str:
@@ -396,6 +427,48 @@ def _lateral(t: TekananTanah, varian: str, k: float, fluida: bool, h_eq: float) 
         komponen=tuple(komponen),
         faktor=_faktor(varian),
         catatan=catatan,
+    )
+
+
+def as_gempa(p: Proyek) -> tuple[float, str]:
+    """Percepatan puncak di permukaan A_s = F_PGA x PGA dan keterangan sumbernya."""
+    t = p.tekanan_tanah
+    if t.sumber_as == "manual":
+        return t.as_manual, "isian manual"
+    from core.loads.spektrum import KelasSitusSpesifik, parameter_spektrum
+
+    sp = p.gempa.spektrum
+    if not sp.aktif:
+        return 0.0, "spektrum SNI 2833 belum diaktifkan di halaman Gempa"
+    try:
+        ps = parameter_spektrum(sp)
+    except KelasSitusSpesifik:
+        return 0.0, f"kelas situs {sp.kelas_situs} memerlukan analisis spesifik situs"
+    return ps.a_s, (
+        f"spektrum: F_PGA {ps.f_pga:.3f} x PGA {sp.pga:g} (kelas situs {sp.kelas_situs})"
+    ).replace(".", ",")
+
+
+def _gempa(t: TekananTanah, ka: float, k_ae: float, kv: float) -> HasilVarian:
+    """Varian AE: inkremen dinamis Delta E_AE, segitiga terbalik (resultan 2H/3)."""
+    h = t.tinggi_m
+    e_ae = 0.5 * t.gamma_kn_m3 * h**2 * (1.0 - kv) * k_ae
+    e_a = 0.5 * t.gamma_kn_m3 * h**2 * ka
+    delta_e = max(e_ae - e_a, 0.0)
+    titik = [(0.0, 2.0 * delta_e / h), (h, 0.0)]
+    komp = _komponen_lateral("gempa", titik, h, sudut_resultan(t))
+    return HasilVarian(
+        varian="AE",
+        label=LABEL_AE,
+        simbol_k="K_AE",
+        k=k_ae,
+        sisi="belakang",
+        komponen=(komp,),
+        faktor=dict.fromkeys(("layan", "ultimit_biasa", "ultimit_terkurangi"), 1.0),
+        catatan=(
+            "Load case EAE hanya ikut Ekstrem I dengan faktor 1,0 (tidak dibagi R); "
+            "TA statik dihitung terpisah."
+        ),
     )
 
 
@@ -585,15 +658,64 @@ def hitung(p: Proyek) -> HasilTanah:
             varian.append(_pasif(t, koef["kp"]))
         elif v == "V" and t.lebar_tumit_m > 0:
             varian.append(_vertikal(t))
+    if p.aktif("EAE"):
+        ae = _hitung_gempa(p, koef, peringatkan)
+        if ae is not None:
+            varian.append(ae)
     return HasilTanah(varian=varian, koefisien=koef, heq_m=h_eq, daftar_peringatan=peringatan)
 
 
-def rekap_tanah(p: Proyek) -> list[dict[str, Any]]:
-    """Satu baris per varian x komponen, untuk tabel antarmuka, CSV, dan PDF."""
+def _hitung_gempa(p: Proyek, koef: dict[str, float], peringatkan: Any) -> HasilVarian | None:
+    """Koefisien Mononobe-Okabe (dicatat di ``koef``) dan varian AE."""
+    t = p.tekanan_tanah
+    if "ka" not in koef:
+        return None  # ka Coulomb tidak terdefinisi: peringatannya sudah ada
+    a_s, _ = as_gempa(p)
+    kh = float(data_tanah()["gempa"]["faktor_kh"]) * a_s
+    theta_s = math.degrees(math.atan(kh / (1.0 - t.kv)))
+    koef.update({"As": a_s, "kh": kh, "kv": t.kv, "theta_s": theta_s})
+    if a_s <= 0:
+        peringatkan(
+            "sumber_as",
+            "A_s = 0: aktifkan spektrum SNI 2833 di halaman Gempa atau isi A_s manual; "
+            "inkremen tekanan tanah gempa menjadi nol.",
+        )
+    try:
+        k_ae = kae_mononobe_okabe(t.phi_deg, t.delta_deg, t.beta_deg, 90.0 - t.theta_deg, theta_s)
+    except GeometriTidakValid as exc:
+        peringatkan("sumber_as", str(exc))
+        return None
+    hv = _gempa(t, koef["ka"], k_ae, t.kv)
+    h2 = 0.5 * t.gamma_kn_m3 * t.tinggi_m**2
+    koef.update({"K_AE": k_ae, "E_AE": h2 * (1.0 - t.kv) * k_ae, "E_A": h2 * koef["ka"]})
+    if koef["E_AE"] < koef["E_A"]:
+        peringatkan(
+            "kv",
+            "E_AE lebih kecil dari E_A statik (pengaruh k_v); inkremen dinamis diambil nol.",
+        )
+    if t.muka_air_m is not None:
+        peringatkan(
+            "muka_air_m",
+            "SNI 2833 Ps.9.6 mengasumsikan timbunan tidak jenuh (tanpa likuifaksi); tekanan "
+            "tanah gempa dihitung dengan berat jenis kering.",
+        )
+    return hv
+
+
+def varian_terpakai(p: Proyek, hasil: HasilTanah) -> list[HasilVarian]:
+    """Varian yang load case-nya aktif: TA (A/D/P/V) bila TA aktif, AE bila EAE aktif."""
+    return [hv for hv in hasil.varian if (hv.varian == "AE") or p.aktif("TA")]
+
+
+def rekap_tanah(p: Proyek, hanya_aktif: bool = False) -> list[dict[str, Any]]:
+    """Satu baris per varian x komponen, untuk tabel antarmuka, CSV, dan PDF.
+
+    ``hanya_aktif``: hanya varian yang load case-nya aktif (CSV dan PDF).
+    """
     hasil = hitung(p)
     lebar = p.tekanan_tanah.lebar_m
     baris: list[dict[str, Any]] = []
-    for hv in hasil.varian:
+    for hv in varian_terpakai(p, hasil) if hanya_aktif else hasil.varian:
         for k in hv.komponen:
             vertikal = hv.sisi == "atas"
             nominal = hv.nilai(k, "nominal")
@@ -749,11 +871,13 @@ def nilai_di_elevasi(
     }
 
 
-def diagram_kedalaman(p: Proyek, langkah_m: float = 0.25) -> list[dict[str, Any]]:
+def diagram_kedalaman(
+    p: Proyek, langkah_m: float = 0.25, hanya_aktif: bool = False
+) -> list[dict[str, Any]]:
     """Tekanan per kedalaman untuk varian lateral (CSV / grafik)."""
     hasil = hitung(p)
     baris: list[dict[str, Any]] = []
-    for hv in hasil.varian:
+    for hv in varian_terpakai(p, hasil) if hanya_aktif else hasil.varian:
         if hv.sisi == "atas":
             continue
         tinggi = hv.komponen[0].titik[-1][0]
@@ -790,4 +914,8 @@ def ringkasan(p: Proyek) -> str:
     if a is None:
         return "tidak ada varian lateral"
     nama = "P_A" if a.varian == "A" else "P_0"
-    return f"{a.simbol_k} {a.k:.3f}, {nama} {a.total():.1f} kN/m".replace(".", ",")
+    teks = f"{a.simbol_k} {a.k:.3f}, {nama} {a.total():.1f} kN/m"
+    ae = hasil.ambil("AE")
+    if ae is not None:
+        teks += f", ΔE_AE {ae.total():.1f} kN/m"
+    return teks.replace(".", ",")

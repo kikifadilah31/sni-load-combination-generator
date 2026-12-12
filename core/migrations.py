@@ -291,6 +291,16 @@ def _1_18_ke_1_19(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _1_19_ke_1_20(data: dict[str, Any]) -> dict[str, Any]:
+    """v1.20: tekanan tanah aktif gempa (SNI 2833 Ps.9.6, load case EAE).
+
+    Field baru ``tekanan_tanah.sumber_as``, ``as_manual``, dan ``kv`` punya
+    nilai bawaan, dan load case EAE dilengkapi validator ``load_cases``
+    (nonaktif). Berkas lama tidak perlu diubah.
+    """
+    return data
+
+
 #: {versi_asal: (versi_tujuan, fungsi)}
 MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.0": ("1.1", _1_0_ke_1_1),
@@ -312,6 +322,7 @@ MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.16": ("1.17", _1_16_ke_1_17),
     "1.17": ("1.18", _1_17_ke_1_18),
     "1.18": ("1.19", _1_18_ke_1_19),
+    "1.19": ("1.20", _1_19_ke_1_20),
 }
 
 

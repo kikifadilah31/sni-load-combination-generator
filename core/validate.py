@@ -847,14 +847,37 @@ def _periksa_angin(proyek: Proyek) -> list[Temuan]:
 
 
 def _periksa_tanah(proyek: Proyek) -> list[Temuan]:
-    """V-45 / V-46: tekanan tanah (Ps.7.4). Hanya laporan; MCT tidak terpengaruh."""
-    if not proyek.aktif("TA"):
+    """V-45 - V-48: tekanan tanah statik (Ps.7.4) dan gempa (SNI 2833 Ps.9.6)."""
+    ta, eae = proyek.aktif("TA"), proyek.aktif("EAE")
+    if not (ta or eae):
         return []
     from core.loads.tanah import hitung
 
     hasil = hitung(proyek)
     t = [Temuan("V-45", "warning", pesan, "tekanan_tanah") for pesan in hasil.peringatan]
-    if not hasil.varian:
+    if eae and hasil.ambil("AE") is None:
+        t.append(
+            Temuan(
+                "V-47",
+                "warning",
+                "Load case EAE aktif tetapi tekanan tanah gempa tidak dapat dihitung: periksa "
+                "sudut urukan, sudut dinding, dan A_s di halaman Tekanan Tanah.",
+                "tekanan_tanah",
+            )
+        )
+    if eae and not ta:
+        t.append(
+            Temuan(
+                "V-48",
+                "info",
+                "Load case EAE aktif tanpa TA: kombinasi Ekstrem I hanya memuat inkremen dinamis; "
+                "tekanan tanah statik tidak ikut.",
+                "tekanan_tanah",
+            )
+        )
+    if not ta:
+        return t
+    if not [h for h in hasil.varian if h.varian != "AE"]:
         t.append(
             Temuan(
                 "V-46",

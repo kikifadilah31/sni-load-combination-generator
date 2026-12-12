@@ -506,6 +506,50 @@ TA_BEBAN_HIDUP = Rumus(
 )
 
 
+TA_GEMPA_KAE = Rumus(
+    kunci="ta_gempa_kae",
+    judul="Koefisien tekanan tanah aktif seismik Mononobe-Okabe",
+    typst=(
+        'K_"AE" = (cos^2 (phi - theta - beta_a)) / (cos theta cos^2 beta_a '
+        "cos(delta + theta + beta_a)) [1 + sqrt((sin(delta + phi) sin(phi - theta - i)) / "
+        "(cos(delta + theta + beta_a) cos(i - beta_a)))]^(-2) #h(2em) "
+        "theta = arctan k_h / (1 - k_v) #h(2em) k_h = 0.5 A_s"
+    ),
+    teks=(
+        "K_AE = cos^2(phi - theta - beta_a) / (cos theta cos^2 beta_a cos(delta + theta + "
+        "beta_a)) x [1 + akar(sin(delta + phi) sin(phi - theta - i) / (cos(delta + theta + "
+        "beta_a) cos(i - beta_a)))]^-2; theta = arctan(k_h / (1 - k_v)); k_h = 0,5 A_s"
+    ),
+    pasal="SNI 2833:2016 Ps.9.6 Pers.76, 79",
+    keterangan=(
+        "A_s = F_PGA x PGA percepatan puncak di permukaan; k_v umumnya 0. beta_a kemiringan "
+        "dinding terhadap vertikal (90 derajat - theta SNI 1725), i kemiringan timbunan, "
+        "delta sudut geser tanah-dinding. Dengan k_h = 0, K_AE sama dengan ka Coulomb."
+    ),
+)
+
+TA_GEMPA_EAE = Rumus(
+    kunci="ta_gempa_eae",
+    judul="Inkremen dinamis tekanan tanah aktif gempa",
+    typst=(
+        'E_"AE" = 1/2 gamma H_t^2 (1 - k_v) K_"AE" #h(2em) '
+        'Delta E_"AE" = E_"AE" - 1/2 gamma H_t^2 k_a #h(2em) '
+        'p_"atas" = (2 Delta E_"AE") / H_t'
+    ),
+    teks=(
+        "E_AE = 1/2 gamma H_t^2 (1 - k_v) K_AE; Delta E_AE = E_AE - 1/2 gamma H_t^2 ka; "
+        "p_atas = 2 Delta E_AE / H_t (segitiga terbalik, resultan 2H/3 dari dasar)"
+    ),
+    pasal="SNI 2833:2016 Ps.9.6 Pers.75",
+    keterangan=(
+        "Load case EAE memuat inkremen dinamis saja karena TA statik sudah ikut Ekstrem I; "
+        "distribusinya segitiga terbalik (besar di atas, nol di dasar). Beban tambahan q_s, "
+        "beban hidup, dan air tidak ikut. Tekanan pasif gempa (Pers.77-78) tidak ditinjau "
+        "(OQ-30)."
+    ),
+)
+
+
 SEMUA: dict[str, Rumus] = {
     r.kunci: r
     for r in (
@@ -541,6 +585,8 @@ SEMUA: dict[str, Rumus] = {
         TA_FLUIDA,
         TA_TIMBUNAN,
         TA_BEBAN_HIDUP,
+        TA_GEMPA_KAE,
+        TA_GEMPA_EAE,
     )
 }
 

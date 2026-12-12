@@ -211,6 +211,20 @@ tipe_beban:
       struktur atas yang ditinjau. Besarannya dimodelkan pengguna di MIDAS;
       tools hanya menyusun kombinasinya. Faktor beban gempa vertikal TIDAK
       dibagi faktor R (Pedoman 13/P/BM/2025 Ps.5.1.7.2 butir 4).
+  EAE:
+    nama: "Tekanan tanah aktif gempa"
+    pasal: "9.6 SNI 2833:2016"
+    tabel: "SNI 2833:2016 Pers.75-76"
+    kategori: transien
+    aktif_default: false
+    lctype: "E"
+    anal: "ST"
+    dimensi: null
+    catatan: >-
+      Inkremen dinamis tekanan tanah aktif Mononobe-Okabe, Delta E_AE = E_AE - E_A,
+      berdistribusi segitiga terbalik (resultan 2H/3 dari dasar). Besarannya
+      dihitung di halaman Tekanan Tanah dan dimodelkan pengguna di MIDAS. Hanya
+      ikut Ekstrem I (dan ASD gempa fondasi x 0,70); faktor TIDAK dibagi R.
   EQK:
     nama: "Gempa saat konstruksi"
     pasal: "PBM 13/2025 Ps.5.1.7.2"
@@ -594,6 +608,7 @@ kombinasi_dasar:
       ES: null
       EQ: 1.00
       EQV: 1.00
+      EAE: 1.00
       TC: null
       TV: null
   E2:
@@ -761,6 +776,7 @@ kombinasi_dasar:
     pengali_beban:
       EQ: 0.70
       EQV: 0.70
+      EAE: 0.70
   E1_K:
     nama: "Ekstrem I saat konstruksi"
     nama_mct: "Ekstrem I konstruksi"
@@ -783,6 +799,7 @@ kombinasi_dasar:
       LL: null
       EQ: null
       EQV: null
+      EAE: null
       EQK: 1.00
       EQKZ: 1.00
       DIFF: gamma_MS
@@ -1390,6 +1407,11 @@ tekanan_tanah:
     jarak_0: [[1.5, 1.5], [3.0, 1.2], [6.0, 0.6]]
     jarak_0_3: [[1.5, 0.6], [3.0, 0.6], [6.0, 0.6]]
   tabel_9_jarak_batas_m: 0.3
+  # SNI 2833:2016 Ps.9.6 - tekanan tanah aktif gempa Mononobe-Okabe.
+  gempa:
+    sumber: "SNI 2833:2016 Ps.9.6"
+    # Pers.79: k_h = 0,5 x A_s.
+    faktor_kh: 0.5
   # Faktor reduksi R dari kp (tabel pada Gambar 2 dan 3, Ps.7.4.4.8): kp untuk
   # delta/phi' tertentu = R x kp yang dibaca dari kurva delta/phi' = -1.
   # Nilai diambil dari tabel Gambar 3; pada Gambar 2 baris phi' 20 dan 25

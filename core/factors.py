@@ -30,6 +30,7 @@ _KOLOM_KHUSUS = {
     "ES": "ES",
     "EQ": "EQ",
     "EQV": "EQV",
+    "EAE": "EAE",
     "EQK": "EQK",
     "EQKZ": "EQKZ",
     # Beban masa konstruksi AASHTO 5.12.5.3.2

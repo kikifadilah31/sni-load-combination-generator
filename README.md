@@ -157,7 +157,7 @@ belum diisi, error) dan ringkasan satu baris.
 | 5 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
 | 6 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
 | 7 | Beban Lalu Lintas | tabel elemen dari CSV / MCT model, BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
-| 8 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9 |
+| 8 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
 | 9 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
 | 10 | Generate | perkiraan jumlah kombinasi, opsi keluaran, jalankan pipeline |
 | 11 | Output | validasi berfilter, simpan per berkas / folder / ZIP, pratinjau isi berkas, rekap kombinasi, pratinjau PDF |
@@ -292,6 +292,7 @@ supaya tetap terlihat saat bekerja offline.
 | OQ-27 | Beban hidup tambahan pada urukan: h_eq Tabel 8 / 9 atau tanah 0,7 m | [#28](https://github.com/kikifadilah31/sni-load-combination-generator/issues/28) |
 | OQ-28 | Tekanan air di belakang abutmen bukan TA | [#29](https://github.com/kikifadilah31/sni-load-combination-generator/issues/29) |
 | OQ-29 | kp dari rumus Rankine / Coulomb, bukan grafik Gambar 2 / 3 | [#30](https://github.com/kikifadilah31/sni-load-combination-generator/issues/30) |
+| OQ-30 | Tekanan pasif gempa E_PE tidak dihitung; Pers.78 SNI 2833 diduga salah cetak tanda | [#31](https://github.com/kikifadilah31/sni-load-combination-generator/issues/31) |
 
 Nomor OQ adalah ID tetap: OQ yang terjawab tidak membuat nomor lain bergeser
 (OQ-10, OQ-18, OQ-21, dan OQ-22 sudah terjawab dan pindah ke *Format MCT yang sudah terbukti*).
@@ -631,6 +632,25 @@ ada di [`core/loads/tanah.py`](core/loads/tanah.py), ilustrasinya di
 | Beban tambahan merata (SNI: "timbunan merata") p = ks·qs, mis. perkerasan atau pelat injak; lalu lintas tidak dimasukkan di sini | Ps.7.4.5.1 Pers.21 |
 | Beban hidup tambahan p = k·γs·h_eq (Tabel 8 / 9 atau tanah 0,7 m) | Ps.7.4.5.4 Pers.26, Ps.7.4 |
 | Faktor beban layan / ultimit biasa / terkurangi | Tabel 5 |
+
+### Tekanan tanah aktif gempa (EAE)
+
+Saklar **Tekanan tanah akibat gempa** di halaman Tekanan Tanah menyalakan load
+case `EAE` (static, LCTYPE E) dan varian **AE** pada diagram. Rumusnya
+Mononobe-Okabe menurut SNI 2833:2016 Ps.9.6:
+
+| Besaran | Rujukan |
+|---|---|
+| k_h = 0,5·A_s; A_s = F_PGA·PGA dari spektrum halaman Gempa, atau isian manual; k_v umumnya 0 | Pers.79 |
+| θ = arctan(k_h / (1 − k_v)); K_AE dengan β_a = 90° − θ dinding, i = β urukan | Pers.76 |
+| E_AE = ½·γ·H²·(1 − k_v)·K_AE | Pers.75 |
+| ΔE_AE = E_AE − ½·γ·H²·ka, segitiga terbalik: p_atas = 2ΔE_AE/H, nol di dasar, resultan 2H/3 dari dasar | tools |
+
+Load case EAE berisi **inkremen dinamis** saja karena TA statik sudah ikut
+Ekstrem I lewat γ_p. EAE hanya masuk **Ekstrem I** dengan faktor 1,0 (tidak
+dibagi R) dan ASD gempa fondasi dengan 0,70; tidak ikut Ekstrem I saat
+konstruksi. Beban tambahan, beban hidup, dan air tidak ikut, dan timbunan
+dianggap tidak jenuh. Tekanan pasif gempa (Pers.77-78) tidak dihitung (OQ-30).
 
 Varian yang dihitung mengikuti varian load case TA: **A** (aktif) dan **D**
 (diam) di belakang dinding setinggi H, **P** (pasif) di depan dinding setinggi

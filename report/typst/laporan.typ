@@ -278,9 +278,20 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
     #if d.tanah.tabel_9 != none [ #tabel(d.tanah.tabel_9) ]
     Nilai rencana diperoleh dengan faktor beban Tabel 5; tekanan air bukan TA dan
     tidak dikalikan faktor Tabel 5.
+    #if d.tanah.gempa != none [
+      Tekanan tanah lateral akibat gempa dihitung dengan pendekatan pseudostatis
+      Mononobe-Okabe (SNI 2833:2016 Ps.9.6): koefisien aktif seismik dari sudut
+      $theta$ percepatan (@eq-ta_gempa_kae), lalu gaya total $E_"AE"$ (@eq-ta_gempa_eae).
+      Load case EAE memuat inkremen dinamis $Delta E_"AE" = E_"AE" - E_A$ saja,
+      berdistribusi segitiga terbalik, dan hanya ikut Ekstrem I dengan faktor 1,0.
+      Tekanan pasif gempa tidak ditinjau (OQ-30).
+      #rumus("ta_gempa_kae")
+      #rumus("ta_gempa_eae")
+    ]
   ]
   == Besaran tekanan tanah proyek
   #d.tanah.ringkasan
+  #if d.tanah.gempa != none [ \ *Gempa (EAE):* #d.tanah.gempa ]
   #figure(image(d.tanah.geometri, width: 100%), caption: [Geometri kepala jembatan dan urukan])
   #for w in d.tanah.peringatan [ - #w \ ]
   #tabel(d.tanah.rekap, ukuran: 6.5pt)

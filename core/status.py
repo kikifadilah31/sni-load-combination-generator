@@ -96,7 +96,7 @@ def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tupl
     else:
         s["Beban Angin"] = ("kosong", "angin nonaktif")
 
-    if p.aktif("TA"):
+    if p.aktif("TA") or p.aktif("EAE"):
         from core.loads.tanah import hitung, ringkasan
 
         hasil_tanah = hitung(p)
@@ -105,7 +105,7 @@ def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tupl
         else:
             s["Tekanan Tanah"] = ("lengkap", ringkasan(p))
     else:
-        s["Tekanan Tanah"] = ("kosong", "TA nonaktif")
+        s["Tekanan Tanah"] = ("kosong", "TA dan EAE nonaktif")
 
     try:
         total = estimasi_jumlah(p)["TOTAL"]

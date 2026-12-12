@@ -299,7 +299,7 @@ def beban_angin_elemen(proyek: Proyek) -> str:
 
 
 def tekanan_tanah(proyek: Proyek) -> str:
-    """Rekap tekanan tanah per varian x komponen (SNI 1725 Ps.7.4), per meter lebar."""
+    """Rekap tekanan tanah per varian x komponen (SNI 1725 Ps.7.4, SNI 2833 Ps.9.6), per m lebar."""
     kolom = [
         "varian",
         "nama_varian",
@@ -353,14 +353,14 @@ def tekanan_tanah(proyek: Proyek) -> str:
             "gaya_ultimit_terkurangi_kN_per_m": _f(r["gaya_ultimit_terkurangi_kn_m"]),
             "hash_konfig": proyek.hash8,
         }
-        for r in rekap_tanah(proyek)
+        for r in rekap_tanah(proyek, hanya_aktif=True)
     ]
     return _tulis(baris, kolom)
 
 
 def tekanan_tanah_diagram(proyek: Proyek) -> str:
     """Tekanan nominal per kedalaman z (m dari permukaan tanah sisi itu) per varian."""
-    baris = diagram_kedalaman(proyek)
+    baris = diagram_kedalaman(proyek, hanya_aktif=True)
     kode = [k for k in LABEL_KOMPONEN if any(f"p_{k}_kpa" in b for b in baris)]
     kolom = ["varian", "z_m", *[f"p_{k}_kPa" for k in kode], "p_total_kPa", "hash_konfig"]
     hasil = [

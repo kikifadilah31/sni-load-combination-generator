@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.19"
-TOOL_VERSION = "2.4.0"
+SCHEMA_VERSION = "1.20"
+TOOL_VERSION = "2.5.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -49,6 +49,7 @@ MetodeLateral = Literal["koefisien", "fluida_ekivalen"]
 TanahFluida = Literal["lepas", "medium", "padat"]
 ModeKp = Literal["rumus", "grafik", "manual"]
 BebanHidupTanah = Literal["tabel_8", "tabel_9", "tebal_0_7", "tidak"]
+SumberAs = Literal["spektrum", "manual"]
 
 
 class Basis(BaseModel):
@@ -641,6 +642,13 @@ class TekananTanah(Basis):
     qs_kpa: float = Field(default=0.0, ge=0)
     beban_hidup: BebanHidupTanah = "tabel_8"
     jarak_tepi_lalu_lintas_m: float = Field(default=0.0, ge=0)
+
+    #: Tekanan tanah aktif gempa (SNI 2833:2016 Ps.9.6, load case EAE).
+    #: A_s dari spektrum rencana (F_PGA x PGA) atau isian manual.
+    sumber_as: SumberAs = "spektrum"
+    as_manual: float = Field(default=0.0, ge=0)
+    #: Koefisien percepatan vertikal k_v (SNI: umumnya 0).
+    kv: float = Field(default=0.0, ge=0, lt=1)
 
     @model_validator(mode="after")
     def _cek(self) -> TekananTanah:

@@ -81,7 +81,7 @@ def jalankan(
         paket.berkas["beban_angin.csv"] = csv_report.beban_angin(proyek)
         if proyek.beban_angin.sumber_tinggi == "penampang":
             paket.berkas["beban_angin_elemen.csv"] = csv_report.beban_angin_elemen(proyek)
-    if proyek.aktif("TA"):
+    if proyek.aktif("TA") or proyek.aktif("EAE"):
         paket.berkas["tekanan_tanah.csv"] = csv_report.tekanan_tanah(proyek)
         paket.berkas["tekanan_tanah_diagram.csv"] = csv_report.tekanan_tanah_diagram(proyek)
     if proyek.gempa.spektrum.aktif:

@@ -50,6 +50,7 @@ _KOMPONEN = {
     "air": "#1c7ed6",
     "pasif": "#2f9e44",
     "berat_tumit": "#c2255c",
+    "gempa": "#e03131",
 }
 TERANG = Palet(
     garis="#343a40",
@@ -503,6 +504,9 @@ def svg_beban(
     lateral = hasil.ambil(varian) or hasil.ambil("A") or hasil.ambil("D")
     pasif = hasil.ambil("P")
     vertikal = hasil.ambil("V")
+    if lateral is not None and lateral.varian == "AE":
+        # Load case EAE berdiri sendiri: hanya inkremen dinamis di belakang dinding.
+        pasif = vertikal = None
     u = _ukur(t)
     kiri_m = max(0.3 * t.tinggi_m, 1.0) if pasif else 0.3
 
@@ -530,7 +534,9 @@ def svg_beban(
         f"{KEADAAN[keadaan]}  ·  tekanan kPa, gaya kN/m per meter lebar"
         f"  ·  B = {angka(t.lebar_m, 2)} m"
     )
-    if lateral and lateral.varian == "A" and t.metode_lateral == "koefisien":
+    if lateral and (
+        lateral.varian == "AE" or (lateral.varian == "A" and t.metode_lateral == "koefisien")
+    ):
         judul += f"  ·  arah P: {angka(sudut_resultan(t), 0)}° di bawah horizontal"
     k.teks(10, 18, judul, pal.redup, 11)
 
@@ -651,7 +657,7 @@ def svg_beban(
         k.teks(
             x_kolom + 14,
             max(ys, default=k.y(0)) + 22,
-            f"Σ {lateral.label.lower()}: {_per_b(lateral.total(keadaan), t.lebar_m)}",
+            f"Σ {_judul_sigma(lateral)}: {_per_b(lateral.total(keadaan), t.lebar_m)}",
             pal.teks,
             11,
         )
@@ -812,6 +818,11 @@ def svg_beban(
             "fill='transparent' style='cursor:crosshair'/>"
         )
     return k.svg(lebar, ly + 14, "Beban tekanan tanah pada kepala jembatan", ekstra)
+
+
+def _judul_sigma(hv: HasilVarian) -> str:
+    """Nama total di gambar: label Tabel 5 huruf kecil, atau ΔE_AE untuk gempa."""
+    return "inkremen dinamis ΔE_AE (EAE)" if hv.varian == "AE" else hv.label.lower()
 
 
 def _total_tumpuk(hv: HasilVarian, keadaan: str) -> float:

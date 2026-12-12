@@ -17,6 +17,7 @@ from core.label import (
     LABEL_BEBAN_HIDUP_TANAH,
     LABEL_KP_MODE,
     LABEL_METODE_LATERAL,
+    LABEL_SUMBER_AS,
     LABEL_TANAH_FLUIDA,
 )
 from core.loads.tanah import (
@@ -24,6 +25,7 @@ from core.loads.tanah import (
     LABEL_KOMPONEN,
     GeometriTidakValid,
     HasilTanah,
+    as_gempa,
     data_tanah,
     delta_pasif,
     faktor_r,
@@ -153,6 +155,8 @@ BANTUAN = {
     "theta_deg": "90 = tegak; > 90 puncak condong ke kaki (Gambar 1)",
     "jarak_tepi_lalu_lintas_m": "< 0,3 m memakai kolom 0 m Tabel 9",
     "kp_grafik": "dibaca pada kurva δ/φ' = −1",
+    "kv": "SNI 2833: umumnya diambil 0",
+    "as_manual": "percepatan puncak di permukaan, dalam g",
     "qs_kpa": (
         "beban mati merata di permukaan urukan, mis. perkerasan, pelat injak, timbunan "
         "tambahan; lalu lintas pakai beban hidup tambahan di bawah"
@@ -169,7 +173,12 @@ _CACHE: dict[str, Any] = {"kunci": None, "hasil": None}
 def _hasil_hitung() -> HasilTanah:
     p = SESI.proyek
     lc = p.load_cases["TA"]
-    kunci = p.tekanan_tanah.model_dump_json() + ",".join(lc.varian)
+    kunci = (
+        p.tekanan_tanah.model_dump_json()
+        + ",".join(lc.varian)
+        + f"|{p.aktif('EAE')}|"
+        + p.gempa.spektrum.model_dump_json()
+    )
     if _CACHE["kunci"] != kunci:
         _CACHE.update(kunci=kunci, hasil=hitung(p))
     hasil: HasilTanah = _CACHE["hasil"]
@@ -274,6 +283,15 @@ def _nyalakan(e: Any) -> None:
     SESI.ubah(lambda p: setattr(p.load_cases["TA"], "aktif", bool(e.value)))
 
 
+@k.aman
+def _nyalakan_eae(e: Any) -> None:
+    SESI.ubah(lambda p: setattr(p.load_cases["EAE"], "aktif", bool(e.value)))
+
+
+#: Label toggle varian lateral pada gambar beban.
+LABEL_TOGGLE = {"A": "Aktif (A)", "D": "Diam (D)", "AE": "Gempa (AE)"}
+
+
 def _muka_air(e: Any) -> None:
     nilai = None if e.value is None or e.value == "" else float(e.value)
     if nilai != SESI.proyek.tekanan_tanah.muka_air_m or "muka_air_m" in _st()["galat"]:
@@ -335,6 +353,53 @@ def _koefisien() -> None:
 
 
 @ui.refreshable
+def _gempa() -> None:
+    """Parameter dan hasil tekanan tanah aktif gempa (SNI 2833 Ps.9.6)."""
+    p = SESI.proyek
+    if not p.aktif("EAE"):
+        ui.label(
+            "Nyalakan saklar di atas untuk menghitung inkremen dinamis Mononobe-Okabe dan "
+            "membuat load case EAE (hanya Ekstrem I)."
+        ).classes("text-xs opacity-60").mark("tanah-eae-nonaktif")
+        return
+    hasil = _hasil_hitung()
+    koef = hasil.koefisien
+    a_s, sumber = as_gempa(p)
+    ui.label(f"A_s = {angka(a_s, 3)} ({sumber})").classes("text-xs opacity-70").mark("tanah-eae-as")
+    if p.tekanan_tanah.sumber_as == "spektrum" and not p.gempa.spektrum.aktif:
+        ui.link("Isi spektrum di halaman Gempa", "/gempa").classes("text-xs text-primary")
+    ae = hasil.ambil("AE")
+    with ui.row().classes("w-full gap-3").mark("tanah-eae-hasil"):
+        k.metrik("k_h", angka(koef.get("kh", 0.0), 3), "0,5 A_s (Pers.79)", ikon="vibration")
+        k.metrik("θ", f"{angka(koef.get('theta_s', 0.0), 2)}°", "arctan k_h/(1 − k_v)")
+        k.metrik(
+            "K_AE",
+            "-" if "K_AE" not in koef else angka(koef["K_AE"], 3),
+            f"ka = {angka(koef.get('ka', 0.0), 3)}",
+            ikon="functions",
+        )
+    if ae is None:
+        return
+    komp = ae.komponen[0]
+    lebar = p.tekanan_tanah.lebar_m
+    with ui.row().classes("w-full gap-3"):
+        k.metrik("E_AE", f"{angka(koef['E_AE'], 1)} kN/m", "Pers.75, total")
+        k.metrik("E_A", f"{angka(koef['E_A'], 1)} kN/m", "statik ½γH²ka")
+        k.metrik(
+            "ΔE_AE",
+            f"{angka(ae.total(), 1)} kN/m",
+            f"{angka(ae.total() * lebar, 0)} kN total, @ {angka(komp.lengan_m, 2)} m",
+            ikon="south_west",
+        )
+    p_atas = komp.titik[0][1]
+    ui.label(
+        f"Load case EAE: segitiga terbalik, p = {angka(p_atas, 2)} kPa "
+        f"({angka(p_atas * lebar, 1)} kN/m untuk B) di puncak, nol di dasar; resultan 2H/3 "
+        "dari dasar."
+    ).classes("text-xs opacity-70")
+
+
+@ui.refreshable
 def _heq() -> None:
     t = SESI.proyek.tekanan_tanah
     hasil = _hasil_hitung()
@@ -381,7 +446,7 @@ def _kontrol_beban() -> None:
     lateral = [h.varian for h in _hasil_hitung().varian if h.sisi == "belakang"]
     if lateral and st["varian"] not in lateral:
         st["varian"] = lateral[0]
-    opsi = {v: ("Aktif (A)" if v == "A" else "Diam (D)") for v in lateral} or {"A": "Aktif (A)"}
+    opsi = {v: LABEL_TOGGLE.get(v, v) for v in lateral} or {"A": "Aktif (A)"}
     with ui.column().classes("w-full gap-2") as wadah:
         with ui.row().classes("items-center gap-4"):
             kontrol["varian"] = (
@@ -439,7 +504,7 @@ def _selaraskan_kontrol() -> None:
     if lateral and st["varian"] not in lateral:
         st["varian"] = lateral[0]
     toggle = kontrol["varian"]
-    opsi = {v: ("Aktif (A)" if v == "A" else "Diam (D)") for v in lateral}
+    opsi = {v: LABEL_TOGGLE.get(v, v) for v in lateral}
     if opsi and toggle.options != opsi:
         toggle.set_options(opsi, value=st["varian"])
     toggle.set_visibility(bool(lateral))
@@ -1042,6 +1107,34 @@ def halaman() -> None:
                 tampil_kp(t.kp_mode)
                 pilih_kp.on_value_change(lambda e: tampil_kp(e.value))
 
+            with k.kartu(
+                "Tekanan tanah akibat gempa", "vibration", "SNI 2833:2016 Ps.9.6, Pers.75-79"
+            ):
+                ui.switch(
+                    "Tekanan tanah aktif gempa (load case EAE)", value=p.aktif("EAE")
+                ).on_value_change(_nyalakan_eae).mark("tanah-eae")
+                pilih_as = _pilihan("sumber_as", LABEL_SUMBER_AS, "Sumber A_s")
+                with ui.row().classes("w-full gap-3 items-start"):
+                    with ui.row().classes("flex-1") as baris_as:
+                        _angka("as_manual", "A_s manual", "g", min=0, step=0.05)
+                    _angka("kv", "k_v", "", min=0, max=0.99, step=0.05)
+                baris_as.set_visibility(t.sumber_as == "manual")
+                pilih_as.on_value_change(lambda e: baris_as.set_visibility(e.value == "manual"))
+                _gempa()
+                with ui.expansion("Tentang inkremen dinamis", icon="lightbulb").classes(
+                    "w-full text-sm"
+                ):
+                    ui.markdown(
+                        "- Load case **EAE** berisi **ΔE_AE = E_AE − E_A** saja: TA statik "
+                        "sudah ikut Ekstrem I lewat γ_p, jadi E_AE total akan menghitung "
+                        "bagian statik dua kali.\n"
+                        "- EAE hanya masuk **Ekstrem I** (faktor 1,0, tidak dibagi R) dan "
+                        "ASD gempa fondasi (0,70).\n"
+                        "- Hanya berat tanah: beban tambahan, beban hidup, dan air tidak ikut; "
+                        "timbunan dianggap tidak jenuh.\n"
+                        "- Tekanan pasif gempa E_PE tidak ditinjau (OQ-30)."
+                    ).classes("text-xs")
+
         with ui.column().classes("flex-1 gap-5 min-w-[520px]"):
             with k.kartu("Ilustrasi geometri", "architecture", "penampang sesuai skala masukan"):
                 _geometri()
@@ -1069,6 +1162,8 @@ def halaman() -> None:
                     "ta_fluida",
                     "ta_timbunan",
                     "ta_beban_hidup",
+                    "ta_gempa_kae",
+                    "ta_gempa_eae",
                 ):
                     k.rumus(kunci)
 
@@ -1085,6 +1180,7 @@ def halaman() -> None:
         _info.refresh,
         _koefisien.refresh,
         _heq.refresh,
+        _gempa.refresh,
         _geometri.refresh,
         _tab_6.refresh,
         _tab_7.refresh,

@@ -452,24 +452,37 @@ def _angin(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
 
 
 def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
-    """Tekanan tanah (TA) - SNI 1725:2016 Ps.7.4, beserta dua ilustrasi SVG."""
+    """Tekanan tanah (TA, SNI 1725 Ps.7.4) dan gempa (EAE, SNI 2833 Ps.9.6), dengan ilustrasi."""
     p = paket.proyek
-    if not p.aktif("TA"):
+    if not (p.aktif("TA") or p.aktif("EAE")):
         return None
-    from core.label import LABEL_BEBAN_HIDUP_TANAH, LABEL_METODE_LATERAL
-    from core.loads.tanah import data_tanah, delta_pasif, hitung, rekap_tanah, sudut_resultan
+    from core.label import LABEL_BEBAN_HIDUP_TANAH, LABEL_METODE_LATERAL, LABEL_SUMBER_AS
+    from core.loads.tanah import (
+        as_gempa,
+        data_tanah,
+        delta_pasif,
+        hitung,
+        rekap_tanah,
+        sudut_resultan,
+        varian_terpakai,
+    )
     from report.tanah_svg import svg_beban, svg_geometri
 
     t = p.tekanan_tanah
     hasil = hitung(p)
     gambar["tanah_geometri.svg"] = svg_geometri(t).encode("utf-8")
-    lateral = next((h.varian for h in hasil.varian if h.sisi == "belakang"), None)
+    terpakai = varian_terpakai(p, hasil)
+    lateral = next((h.varian for h in terpakai if h.sisi == "belakang" and h.varian != "AE"), None)
     figur = []
-    if hasil.varian:
+    if lateral is not None:
         for keadaan, judul in (("nominal", "nominal"), ("ultimit_biasa", "ultimit biasa")):
             nama = f"tanah_beban_{keadaan}.svg"
-            gambar[nama] = svg_beban(p, lateral or "A", keadaan, hasil=hasil).encode("utf-8")
+            gambar[nama] = svg_beban(p, lateral, keadaan, hasil=hasil).encode("utf-8")
             figur.append({"berkas": nama, "judul": judul})
+    ae = hasil.ambil("AE")
+    if ae is not None:
+        gambar["tanah_beban_gempa.svg"] = svg_beban(p, "AE", "nominal", hasil=hasil).encode("utf-8")
+        figur.append({"berkas": "tanah_beban_gempa.svg", "judul": "gempa (inkremen ΔE_AE)"})
 
     def f(x: object, n: int = 2) -> str:
         return (
@@ -506,7 +519,7 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
                 f(r["faktor_ultimit_terkurangi"]),
                 f(r["gaya_ultimit_biasa_kn_m"]),
             ]
-            for r in rekap_tanah(p)
+            for r in rekap_tanah(p, hanya_aktif=True)
         ],
     )
     d = data_tanah()
@@ -549,7 +562,28 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
         if t.kp_mode == "grafik"
         else None
     )
-    koef = ", ".join(f"{k} = {f(v, 3)}" for k, v in hasil.koefisien.items())
+    kunci_gempa = {"As", "kh", "kv", "theta_s", "K_AE", "E_AE", "E_A"}
+    koef = ", ".join(f"{k} = {f(v, 3)}" for k, v in hasil.koefisien.items() if k not in kunci_gempa)
+    gempa = None
+    if p.aktif("EAE"):
+        c = hasil.koefisien
+        a_s, sumber = as_gempa(p)
+        gempa = (
+            f"Sumber A_s: {LABEL_SUMBER_AS[t.sumber_as]}; A_s = {f(a_s, 3)} ({sumber}). "
+            f"k_h = 0,5 A_s = {f(c.get('kh', 0.0), 3)}, k_v = {f(t.kv, 2)}, θ = "
+            f"{f(c.get('theta_s', 0.0), 2)}°, β_a = 90° − θ dinding = "
+            f"{f(90.0 - t.theta_deg, 1)}°, i = β = {f(t.beta_deg, 1)}°."
+        )
+        if ae is not None:
+            gempa += (
+                f" K_AE = {f(c['K_AE'], 3)} (ka = {f(c['ka'], 3)}); E_AE = "
+                f"{f(c['E_AE'], 1)} kN/m, E_A = {f(c['E_A'], 1)} kN/m, ΔE_AE = "
+                f"{f(ae.total(), 1)} kN/m ({f(ae.total() * t.lebar_m, 0)} kN untuk B) pada "
+                f"{f(ae.komponen[0].lengan_m, 2)} m dari dasar; p puncak = "
+                f"{f(ae.komponen[0].titik[0][1], 2)} kPa."
+            )
+        else:
+            gempa += " Tekanan tanah gempa tidak dapat dihitung (lihat peringatan)."
     if t.kp_mode == "grafik":
         koef += f" (kp = R x {f(t.kp_grafik, 2)} dari Gambar 2, δ_p = {f(delta_pasif(t), 1)}°)"
     if t.theta_deg != 90:
@@ -581,7 +615,8 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
         "tabel_6": tabel_6,
         "tabel_9": tabel_9,
         "tabel_r": tabel_r,
-        "catatan": [h.label + ": " + h.catatan for h in hasil.varian if h.catatan],
+        "gempa": gempa,
+        "catatan": [h.label + ": " + h.catatan for h in terpakai if h.catatan],
     }
 
 
