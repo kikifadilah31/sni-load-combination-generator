@@ -13,6 +13,7 @@ from typing import Any
 
 from core.combos import Hasil
 from core.loads.angin import rekap_angin, rekap_angin_elemen
+from core.loads.lalu_lintas import daftar_nilai_csv
 from core.loads.lane_d import HasilPola
 from core.loads.tanah import LABEL_KOMPONEN, diagram_kedalaman, rekap_tanah
 from core.models import Proyek
@@ -205,6 +206,14 @@ def beban_d(hasil_pola: list[HasilPola], proyek: Proyek) -> str:
         for h in hasil_pola
     ]
     return _tulis(baris, kolom)
+
+
+def beban_lalu_lintas(proyek: Proyek, daftar_pola: list[str]) -> str:
+    """Beban lalu lintas nominal mode hitung: satu baris per besaran."""
+    kolom = ["beban", "kasus", "besaran", "nilai", "satuan", "jenis", "pasal", "hash_konfig"]
+    return _tulis(
+        [{**r, "hash_konfig": proyek.hash8} for r in daftar_nilai_csv(proyek, daftar_pola)], kolom
+    )
 
 
 def beban_angin(proyek: Proyek) -> str:

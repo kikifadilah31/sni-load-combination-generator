@@ -468,6 +468,43 @@ bentang yang tidak kebagian elemen. **V-22** menolak nomor elemen duplikat;
 
 ---
 
+## Menghitung beban lalu lintas tanpa MIDAS
+
+Pemilih di atas halaman **Beban Lalu Lintas** menyediakan dua mode (`beban_td.mode`,
+skema 1.21):
+
+| Mode | Kegunaan |
+|---|---|
+| **Untuk MIDAS** (bawaan) | beban ditulis ke elemen model lewat `02_beban_TD.mct` |
+| **Hitung beban saja** | hanya besaran bebannya, sebagai tabel, CSV, dan PDF ringkas |
+
+Pada mode hitung, isian yang menyangkut model (target, elemen, garis girder) disembunyikan
+tetapi nilainya tetap tersimpan. Panjang bentang selalu dari halaman Geometri & Material, dan
+kelima beban dihitung apa pun saklarnya di halaman Load Case. **Unduh CSV** dan **Unduh PDF**
+tidak perlu Generate.
+
+| Beban | Pasal | Hasil |
+|---|---|---|
+| Lajur D (BTR + BGT) | 8.3 | q, w, dan P per pola |
+| Truk T (TT) | 8.4 | beban gandar dan roda, tekanan kontak, dan jumlah per lajur terbeban |
+| Rem (TB) | 8.7 | total, merata, dan bagian tiap bentang (sebanding panjangnya) |
+| Sentrifugal (TR) | 8.8 | total, merata, dan bagian tiap bentang; nol bila alinemen kosong |
+| Pejalan kaki (TP) | 8.9 | 5 kPa x lebar trotoar, hanya bila trotoar lebih lebar dari 600 mm |
+
+Truk T memakai gandar 50, 225, dan 225 kN dengan FBD 30 %: roda belakang menjadi 146,25 kN, atau
+780 kPa pada bidang kontak 750 x 250 mm. Faktor kepadatan lajur (Tabel 14) 1,2 untuk satu lajur
+dan 1,0 untuk dua lajur atau lebih.
+
+Semua angka adalah **beban nominal** untuk seluruh lebar jembatan, belum dikali faktor beban.
+Momen, geser, dan reaksi tidak dihitung.
+
+Generate tetap bisa dipakai pada mode ini, tetapi `02_beban_TD.mct` tidak ditulis; validator
+**V-49** (info) mengingatkannya. Pemeriksaan yang hanya menyangkut penulisan ke elemen (V-22
+s.d. V-26 dan V-29) dilewati, kecuali nomor elemen ganda (V-22) selama beban angin aktif.
+TT dan TP hanya dihitung di mode ini, tidak ikut MCT dan laporan lengkap.
+
+---
+
 ## Gaya rem (TB)
 
 Gaya rem dihitung per pola papan catur, mengikuti bentang yang sama dengan

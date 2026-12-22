@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.20"
-TOOL_VERSION = "2.6.0"
+SCHEMA_VERSION = "1.21"
+TOOL_VERSION = "2.7.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -29,6 +29,7 @@ ModeReferensi = Literal["dua_tingkat", "dua_tingkat_penuh", "flat"]
 TabDesain = Literal["GEN", "CONC", "STEEL"]
 ModeGempa = Literal["response_spectrum", "static_equivalent"]
 TargetBebanTD = Literal["beamload", "pressure", "conload"]
+ModeLaluLintas = Literal["midas", "hitung"]
 SumberPanjang = Literal["model", "geometri"]
 BentukTB = Literal["merata", "terpusat"]
 TipeSegmen = Literal["lurus", "spiral", "busur"]
@@ -415,6 +416,9 @@ class ElemenModel(Basis):
 
 
 class BebanTD(Basis):
+    #: "midas" menulis beban ke MCT; "hitung" hanya menghitung besarannya, sehingga
+    #: isian yang menyangkut model (target, elemen, garis girder) diabaikan.
+    mode: ModeLaluLintas = "midas"
     target: TargetBebanTD = "beamload"
     elemen: ElemenTarget = Field(default_factory=ElemenTarget)
     #: Tabel panjang elemen hasil impor CSV dari model MIDAS.

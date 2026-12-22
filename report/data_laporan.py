@@ -17,6 +17,7 @@ from core import sni_data
 from core.factors import Konteks, resolve
 
 if TYPE_CHECKING:
+    from core.models import Proyek
     from core.pipeline import Paket
 
 #: Teks disclaimer wajib (PRD 13.3), markdown ``**tebal**``.
@@ -80,8 +81,8 @@ def blok_kolom(kolom: list[str]) -> list[list[str]]:
 # ---------------------------------------------------------------------------
 # Bagian-bagian
 # ---------------------------------------------------------------------------
-def _meta(paket: Paket) -> dict[str, Any]:
-    m = paket.proyek.meta
+def _meta(proyek: Proyek) -> dict[str, Any]:
+    m = proyek.meta
     return {
         "nama_proyek": m.nama_proyek,
         "lokasi": m.lokasi or "-",
@@ -89,9 +90,8 @@ def _meta(paket: Paket) -> dict[str, Any]:
         "penyusun": m.penyusun or "-",
         "pemeriksa": m.pemeriksa or "-",
         "tanggal": m.tanggal.isoformat(),
-        "hash": paket.hash8,
-        "versi": paket.proyek.tool_version,
-        "jumlah_kombinasi": str(paket.hasil.jumlah),
+        "hash": proyek.hash8,
+        "versi": proyek.tool_version,
         "catatan": m.catatan or "-",
     }
 
@@ -204,7 +204,12 @@ def _pola(paket: Paket) -> dict[str, Any]:
 
 
 def _lalu_lintas(paket: Paket) -> dict[str, Any]:
+    from core.loads.lalu_lintas import mode_hitung, proyek_hitung
+
     p = paket.proyek
+    hanya_hitung = mode_hitung(p)
+    if hanya_hitung:
+        p = proyek_hitung(p)
     d = _tabel(
         ["Pola", "Bentang", "L (m)", "q (kPa)", "FBD", "w_BTR (kN/m)", "P_BGT (kN)", "per garis"],
         [
@@ -228,9 +233,11 @@ def _lalu_lintas(paket: Paket) -> dict[str, Any]:
         tb = p.beban_tb
         hasil["tb"] = {
             "ringkasan": (
-                f"Bentuk {tb.bentuk}, arah {tb.arah}, eksentrisitas {tb.eksentrisitas_m:g} m pada "
-                f"sumbu {tb.arah_eksentrisitas}. Gaya rem diterapkan pada bentang yang sama "
-                "dengan BTR dan BGT di setiap pola."
+                "Hanya dihitung, tidak ditulis ke MCT."
+                if hanya_hitung
+                else f"Bentuk {tb.bentuk}, arah {tb.arah}, eksentrisitas "
+                f"{tb.eksentrisitas_m:g} m pada sumbu {tb.arah_eksentrisitas}. Gaya rem "
+                "diterapkan pada bentang yang sama dengan BTR dan BGT di setiap pola."
             ),
             "tabel": _tabel(
                 ["Pola", "L (m)", "TB lajur (kN)", "Kriteria", "n", "m", "TB (kN)", "Penerapan"],
@@ -262,8 +269,13 @@ def _lalu_lintas(paket: Paket) -> dict[str, Any]:
                 f"Kecepatan rencana {tr.kecepatan_kmh:g} km/jam, STA awal jembatan "
                 f"{format_sta(p.alinemen.sta_awal_jembatan_m)}. Jari-jari penentu: {penentu}. "
                 "Satu TR per lengkung, disebar merata sepanjang lengkung di jembatan. "
-                f"Bentuk {tr.bentuk}, arah {tr.arah}, eksentrisitas {tr.eksentrisitas_m:g} m "
-                f"pada sumbu {tr.arah_eksentrisitas}. Gaya bekerja menjauhi pusat lengkung."
+                + (
+                    "Hanya dihitung, tidak ditulis ke MCT. "
+                    if hanya_hitung
+                    else f"Bentuk {tr.bentuk}, arah {tr.arah}, eksentrisitas "
+                    f"{tr.eksentrisitas_m:g} m pada sumbu {tr.arah_eksentrisitas}. "
+                )
+                + "Gaya bekerja menjauhi pusat lengkung."
             ),
             "segmen": _tabel(
                 ["Tipe", "STA awal", "STA akhir", "R awal (m)", "R akhir (m)", "Arah"],
@@ -901,16 +913,89 @@ def _lampiran_matriks(paket: Paket) -> dict[str, Any] | None:
 
 
 # ---------------------------------------------------------------------------
-def data_laporan(paket: Paket) -> tuple[dict[str, Any], dict[str, bytes]]:
-    """Seluruh isi laporan sebagai data JSON, beserta gambar grafik (nama -> PNG)."""
-    gambar: dict[str, bytes] = {}
-    data: dict[str, Any] = {
-        "meta": _meta(paket),
+def _umum() -> dict[str, Any]:
+    """Disclaimer dan registry rumus, dipakai semua laporan."""
+    return {
         "disclaimer": re.sub(r"\*\*(.+?)\*\*", r"\1", DISCLAIMER),
         "rumus": {
             k: {"judul": r.judul, "typst": r.typst, "pasal": r.pasal, "keterangan": r.keterangan}
             for k, r in rumus_mod.SEMUA.items()
         },
+    }
+
+
+def _dari_rekap(baris: list[dict[str, object]]) -> dict[str, Any] | None:
+    """Tabel laporan dari baris rekap; None bila kosong."""
+    if not baris:
+        return None
+    return _tabel(
+        list(baris[0]),
+        [[f"{x:.10g}" if isinstance(x, float) else x for x in r.values()] for r in baris],
+    )
+
+
+def data_lalu_lintas(proyek: Proyek, daftar_pola: list[str]) -> dict[str, Any]:
+    """Isi laporan ringkas beban lalu lintas (mode "Hitung beban saja")."""
+    from core.loads import lalu_lintas as ll
+    from core.loads.alinemen import ke_baris_tabel
+    from core.loads.lane_d import fbd, jumlah_lajur_proyek, panjang_ekuivalen, ringkas_alinemen
+
+    g = proyek.geometri
+    td = proyek.beban_td
+    tabel = ll.seluruh_rekap(proyek, daftar_pola)
+    le = panjang_ekuivalen(g.bentang_m, g.tipe)
+    truk = sni_data.sni()["beban_truk_t"]
+    dekat, jauh = truk["jarak_tengah_belakang_m"]
+    segmen = proyek.alinemen.segmen
+    masukan = [
+        ["Panjang bentang", " + ".join(f"{x:g}" for x in g.bentang_m) + " m"],
+        ["Sistem bentang", g.tipe],
+        ["Lebar bersih", f"{g.lebar_bersih_m:g} m"],
+        ["Lebar terbeban B", f"{td.lebar_terbeban_m or g.lebar_terbeban_m:g} m"],
+        ["Lebar trotoar per sisi", f"{g.lebar_trotoar_m:g} m"],
+        ["Jumlah lajur rencana", str(jumlah_lajur_proyek(proyek))],
+        ["Panjang bentang ekuivalen", f"{le:.3f} m"],
+        ["FBD beban lajur D", f"{fbd(le):.1%}"],
+        ["Pola pembebanan", f"{len(daftar_pola)} pola ({proyek.pola.mode})"],
+    ]
+    if segmen:
+        masukan.append(["Kecepatan rencana", f"{proyek.beban_tr.kecepatan_kmh:g} km/jam"])
+    return {
+        "meta": _meta(proyek),
+        **_umum(),
+        "nominal": ll.CATATAN_NOMINAL,
+        "masukan": _tabel(["Data", "Nilai"], masukan),
+        "lajur_d": _dari_rekap(tabel["Lajur D"]),
+        "gandar": _dari_rekap(tabel["Truk T (gandar)"]),
+        "jarak_gandar": (
+            f"Jarak gandar depan ke tengah {truk['jarak_depan_tengah_m']:g} m, tengah ke belakang "
+            f"{dekat:g} sampai {jauh:g} m. Jarak roda melintang "
+            f"{truk['jarak_roda_melintang_m']:g} m. Bidang kontak ditulis melintang x memanjang."
+        ),
+        "truk_lajur": _dari_rekap(tabel["Truk T (lajur)"]),
+        "catatan_truk": ll.CATATAN_TRUK,
+        "rem": _dari_rekap(tabel["Rem (TB)"]),
+        "alinemen": _dari_rekap(ke_baris_tabel(segmen)),
+        "radius": _dari_rekap(ringkas_alinemen(ll.proyek_hitung(proyek)) if segmen else []),
+        "sentrifugal": _dari_rekap(tabel["Sentrifugal (TR)"]),
+        "tanpa_sentrifugal": (
+            "Tidak ada bentang melengkung, sehingga gaya sentrifugal nol."
+            if segmen
+            else "Alinemen horizontal tidak diisi: jembatan dianggap lurus dan gaya "
+            "sentrifugal nol."
+        ),
+        "pejalan": _dari_rekap(tabel["Pejalan kaki (TP)"]),
+        "tanpa_pejalan": ll.keterangan_pejalan(proyek),
+        "catatan_pejalan": ll.CATATAN_PEJALAN,
+    }
+
+
+def data_laporan(paket: Paket) -> tuple[dict[str, Any], dict[str, bytes]]:
+    """Seluruh isi laporan sebagai data JSON, beserta gambar grafik (nama -> PNG)."""
+    gambar: dict[str, bytes] = {}
+    data: dict[str, Any] = {
+        "meta": {**_meta(paket.proyek), "jumlah_kombinasi": str(paket.hasil.jumlah)},
+        **_umum(),
         "data_proyek": _data_proyek(paket),
         "load_case": _load_case(paket),
         "pola": _pola(paket),

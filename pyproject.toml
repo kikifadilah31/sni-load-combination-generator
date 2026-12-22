@@ -1,6 +1,6 @@
 [project]
 name = "sni-mct-generator"
-version = "2.6.0"
+version = "2.7.0"
 description = "Generator kombinasi beban & file MCT MIDAS Civil NX berdasarkan SNI 1725:2016"
 readme = "README.md"
 requires-python = ">=3.11"

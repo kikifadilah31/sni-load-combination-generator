@@ -986,7 +986,7 @@ def tulis_semua(
 ) -> list[Berkas]:
     """Seluruh berkas MCT untuk satu proyek (F-8.1)."""
     berkas = [tulis_loadcase(proyek, hasil.registry, waktu)]
-    if hasil_pola:
+    if hasil_pola and proyek.beban_td.mode == "midas":
         berkas.append(tulis_beban_td(proyek, hasil_pola, hasil.registry, waktu))
     berkas.append(tulis_loadcomb(proyek, hasil, waktu))
     angin = tulis_beban_angin(proyek, hasil.registry, waktu)

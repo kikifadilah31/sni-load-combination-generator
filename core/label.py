@@ -110,6 +110,10 @@ LABEL_SUMBER_BEBAN = {
     "statik": "Load case statik - dimodelkan langsung di MIDAS",
     "construction_stage": "Construction stage - diambil dari hasil tahapan pelaksanaan",
 }
+LABEL_MODE_LALU_LINTAS = {
+    "midas": "Untuk MIDAS",
+    "hitung": "Hitung beban saja",
+}
 LABEL_TARGET_TD = {
     "beamload": "*BEAMLOAD - beban garis / terpusat pada balok",
     "pressure": "*PRESSURE - tekanan pada pelat",

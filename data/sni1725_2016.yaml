@@ -1318,6 +1318,28 @@ beban_lajur_d:
     p_kn_per_m: 49.0
     sumber: "Pasal 8.3.1"
 
+# ---------------------------------------------------------------------
+# Beban truk "T" (Pasal 8.4, Gambar 26). Setiap gandar = dua roda; kontak =
+# [melintang, memanjang] bidang kontak satu roda dalam mm. FBD di blok fbd.
+# ---------------------------------------------------------------------
+beban_truk_t:
+  sumber: "Pasal 8.4.1, Gambar 26"
+  gandar:
+    - {nama: "Depan", berat_kn: 50.0, kontak: [150, 250]}
+    - {nama: "Tengah", berat_kn: 225.0, kontak: [750, 250]}
+    - {nama: "Belakang", berat_kn: 225.0, kontak: [750, 250]}
+  jarak_depan_tengah_m: 5.0
+  jarak_tengah_belakang_m: [4.0, 9.0]
+  jarak_roda_melintang_m: 1.75
+
+# ---------------------------------------------------------------------
+# Beban pejalan kaki (Pasal 8.9): trotoar yang lebih lebar dari 600 mm.
+# ---------------------------------------------------------------------
+beban_pejalan_kaki:
+  sumber: "Pasal 8.9"
+  q_kpa: 5.0
+  lebar_batas_mm: 600.0
+
 fbd:
   judul: "Faktor beban dinamis"
   sumber: "Pasal 8.6"

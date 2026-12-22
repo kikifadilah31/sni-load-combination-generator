@@ -37,6 +37,16 @@ def paket_sesuai(proyek: Proyek, paket: Paket | None) -> bool:
     return paket is not None and paket.hash8 == proyek.hash8
 
 
+def _status_lalu_lintas(p: Proyek) -> tuple[KodeStatus, str]:
+    """Status mode MIDAS: elemen sasaran beban sudah diketahui atau belum."""
+    tabel, manual = p.beban_td.elemen_model, p.beban_td.elemen.nilai
+    if tabel:
+        return "lengkap", f"{len(tabel)} elemen dari tabel model"
+    if manual:
+        return "lengkap", f"{p.beban_td.target}, {len(manual)} target manual"
+    return "perhatian", "tabel elemen belum diimpor"
+
+
 def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tuple[KodeStatus, str]]:
     """Status tiap langkah: ``{langkah: (kode, keterangan singkat)}``."""
     p = proyek
@@ -75,13 +85,10 @@ def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tupl
     else:
         s["Gempa"] = ("kosong", "gempa nonaktif")
 
-    tabel, manual = p.beban_td.elemen_model, p.beban_td.elemen.nilai
-    if tabel:
-        s["Beban Lalu Lintas"] = ("lengkap", f"{len(tabel)} elemen dari tabel model")
-    elif manual:
-        s["Beban Lalu Lintas"] = ("lengkap", f"{p.beban_td.target}, {len(manual)} target manual")
+    if p.beban_td.mode == "hitung":
+        s["Beban Lalu Lintas"] = ("lengkap", "hitung beban saja")
     else:
-        s["Beban Lalu Lintas"] = ("perhatian", "tabel elemen belum diimpor")
+        s["Beban Lalu Lintas"] = _status_lalu_lintas(p)
 
     if p.aktif("EWS") or p.aktif("EWL"):
         if (

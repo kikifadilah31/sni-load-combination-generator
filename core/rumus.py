@@ -195,6 +195,34 @@ TB = Rumus(
     ),
 )
 
+TT = Rumus(
+    kunci="tt",
+    judul='Beban truk "T"',
+    typst=(
+        'P_"roda" = P_"gandar" / 2 (1 + "FBD") #h(2em) p_"kontak" = P_"roda" / (b dot l) '
+        '#h(2em) "TT" = n dot m dot W_"truk" (1 + "FBD")'
+    ),
+    teks=(
+        "P_roda = P_gandar / 2 x (1 + FBD); p_kontak = P_roda / (b x l); "
+        "TT = n x m x W_truk x (1 + FBD)"
+    ),
+    pasal="SNI 1725:2016 Ps.8.4, 8.6",
+    keterangan=(
+        "Gandar 50, 225, dan 225 kN (W_truk = 500 kN), FBD = 30 %. b x l = bidang kontak roda: "
+        "750 x 250 mm, roda depan 150 x 250 mm (Gambar 26). n = lajur terbeban, m = faktor "
+        "kepadatan lajur (Tabel 14)."
+    ),
+)
+
+TP = Rumus(
+    kunci="tp",
+    judul="Beban pejalan kaki",
+    typst='w_"TP" = q_"TP" dot b_"trotoar" #h(2em) q_"TP" = 5 thin "kPa"',
+    teks="w_TP = q_TP x b_trotoar; q_TP = 5 kPa",
+    pasal="SNI 1725:2016 Ps.8.9",
+    keterangan="Hanya untuk trotoar yang lebih lebar dari 600 mm; tanpa faktor beban dinamis.",
+)
+
 TR = Rumus(
     kunci="tr",
     judul="Gaya sentrifugal",
@@ -563,8 +591,10 @@ SEMUA: dict[str, Rumus] = {
         FBD,
         LE,
         JUMLAH_LAJUR,
+        TT,
         TB,
         TR,
+        TP,
         V_DZ,
         P_D,
         W_EWS,

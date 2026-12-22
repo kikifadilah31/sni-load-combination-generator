@@ -27,6 +27,7 @@ from core.loads.angin import (
     varian_angin,
 )
 from core.loads.elemen import TOLERANSI_PANJANG, id_duplikat, selisih_panjang
+from core.loads.lalu_lintas import proyek_hitung
 from core.loads.lane_d import elemen_proyek, jumlah_lajur, rentang_sta_bentang
 from core.mct.formatting import bersihkan_deskripsi
 from core.models import Proyek
@@ -325,7 +326,8 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
     # Berbeda dari deskripsi, nama elemen dan group ditulis apa adanya ke MCT
     # karena harus cocok persis dengan model MIDAS. Tools tidak boleh
     # membersihkannya diam-diam; yang bermasalah hanya diperingatkan.
-    for nilai in proyek.beban_td.elemen.nilai:
+    hitung_saja = proyek.beban_td.mode == "hitung"
+    for nilai in [] if hitung_saja else proyek.beban_td.elemen.nilai:
         salah = sorted({c for c in nilai if c in _KARAKTER_MERUSAK_MCT})
         if salah:
             t.append(
@@ -434,8 +436,11 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
         )
 
     # -- V-22 … V-24: tabel panjang elemen model ----------------------------
+    # Tabel elemen juga dipakai beban angin, jadi nomor ganda tetap diperiksa
+    # pada mode hitung selama ada beban angin yang ditulis per elemen.
     td = proyek.beban_td
-    if proyek.aktif("TD"):
+    angin = any(proyek.aktif(kode) for kode in ("EWS", "EWL", "EWK"))
+    if (proyek.aktif("TD") and not hitung_saja) or (hitung_saja and angin):
         duplikat = id_duplikat(td.elemen_model)
         if duplikat:
             t.append(
@@ -450,6 +455,7 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                 )
             )
 
+    if proyek.aktif("TD") and not hitung_saja:
         if td.elemen_model:
             beda = selisih_panjang(td.elemen_model, proyek.geometri.bentang_m)
             if abs(beda) > TOLERANSI_PANJANG:
@@ -510,7 +516,7 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
             )
 
     # -- V-25 & V-26: gaya rem -----------------------------------------------
-    if proyek.aktif("TB"):
+    if proyek.aktif("TB") and not hitung_saja:
         if td.target != "beamload":
             t.append(
                 Temuan(
@@ -540,7 +546,7 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
             t.append(Temuan("V-27", "error", pesan, "alinemen.segmen"))
         for pesan in periksa_urutan(alin.segmen):
             t.append(Temuan("V-28", "warning", pesan, "alinemen.segmen"))
-        rentang = rentang_sta_bentang(proyek)
+        rentang = rentang_sta_bentang(proyek_hitung(proyek) if hitung_saja else proyek)
         if rentang:
             for sta_a, sta_b in bagian_tak_tercakup(alin, rentang[0][0], rentang[-1][1]):
                 t.append(
@@ -553,7 +559,8 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                         "alinemen.sta_awal_jembatan_m",
                     )
                 )
-        if proyek.aktif("TR") and proyek.beban_td.target != "beamload":
+        tr_ditulis = proyek.aktif("TR") and not hitung_saja
+        if tr_ditulis and proyek.beban_td.target != "beamload":
             t.append(
                 Temuan(
                     "V-29",
@@ -564,7 +571,7 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                     "beban_td.target",
                 )
             )
-        elif proyek.aktif("TR") and not proyek.beban_td.elemen_model:
+        elif tr_ditulis and not proyek.beban_td.elemen_model:
             t.append(
                 Temuan(
                     "V-29",
@@ -574,6 +581,18 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                     "beban_td.elemen_model",
                 )
             )
+
+    # -- V-49: beban lalu lintas hanya dihitung -------------------------------
+    if hitung_saja:
+        t.append(
+            Temuan(
+                "V-49",
+                "info",
+                "Beban lalu lintas memakai mode hitung beban saja: 02_beban_TD.mct tidak ditulis, "
+                "sehingga load case TD, TB, dan TR di MIDAS belum berisi beban.",
+                "beban_td.mode",
+            )
+        )
 
     t += _periksa_angin(proyek)
     t += _periksa_spektrum(proyek)

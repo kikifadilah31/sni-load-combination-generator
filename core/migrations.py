@@ -301,6 +301,15 @@ def _1_19_ke_1_20(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _1_20_ke_1_21(data: dict[str, Any]) -> dict[str, Any]:
+    """v1.21: mode "Hitung beban saja" di halaman Beban Lalu Lintas.
+
+    Field baru ``beban_td.mode`` bernilai bawaan "midas", yaitu perilaku lama.
+    Berkas lama tidak perlu diubah.
+    """
+    return data
+
+
 #: {versi_asal: (versi_tujuan, fungsi)}
 MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.0": ("1.1", _1_0_ke_1_1),
@@ -323,6 +332,7 @@ MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.17": ("1.18", _1_17_ke_1_18),
     "1.18": ("1.19", _1_18_ke_1_19),
     "1.19": ("1.20", _1_19_ke_1_20),
+    "1.20": ("1.21", _1_20_ke_1_21),
 }
 
 

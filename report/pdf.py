@@ -13,6 +13,7 @@ konfigurasi dan nomor halaman "x dari y" di setiap halaman.
 from __future__ import annotations
 
 import json
+import shutil
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -25,11 +26,13 @@ from report.data_laporan import (
     LEBAR_KOLOM_LC_MIN,
     LEBAR_KOLOM_TETAP,
     blok_kolom,
+    data_lalu_lintas,
     data_laporan,
     urutan_kolom,
 )
 
 if TYPE_CHECKING:
+    from core.models import Proyek
     from core.pipeline import Paket
 
 #: Folder templat Typst, ikut terpasang bersama paket ``report``.
@@ -48,12 +51,23 @@ def sumber_laporan(paket: Paket) -> tuple[str, dict[str, Any], dict[str, bytes]]
 
 def buat_pdf(paket: Paket) -> bytes:
     """Bangun laporan PDF lengkap dan kembalikan sebagai bytes."""
+    return _kompilasi(*sumber_laporan(paket))
+
+
+def buat_pdf_lalu_lintas(proyek: Proyek, daftar_pola: list[str]) -> bytes:
+    """Laporan ringkas beban lalu lintas, tanpa menjalankan generate."""
+    templat = TEMPLAT.with_name("lalu_lintas.typ").read_text(encoding="utf-8")
+    return _kompilasi(templat, data_lalu_lintas(proyek, daftar_pola), {})
+
+
+def _kompilasi(templat: str, data: dict[str, Any], gambar: dict[str, bytes]) -> bytes:
+    """Kompilasi satu templat Typst bersama ``dasar.typ``, data JSON, dan gambarnya."""
     import typst
 
-    templat, data, gambar = sumber_laporan(paket)
     with tempfile.TemporaryDirectory(prefix="laporan_") as folder:
         akar = Path(folder)
         (akar / "laporan.typ").write_text(templat, encoding="utf-8")
+        shutil.copy(TEMPLAT.with_name("dasar.typ"), akar)
         (akar / "data.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
         for nama, isi in gambar.items():
             (akar / nama).write_bytes(isi)
@@ -77,6 +91,7 @@ __all__ = [
     "LEBAR_KOLOM_TETAP",
     "bentang_terbeban",
     "buat_pdf",
+    "buat_pdf_lalu_lintas",
     "kolom_tabel1",
     "sumber_laporan",
 ]

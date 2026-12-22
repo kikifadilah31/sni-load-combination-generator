@@ -13,7 +13,8 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from core.combos import Hasil, generate
-from core.loads.lane_d import HasilPola, hitung_proyek
+from core.loads.lalu_lintas import hitung_sesuai_mode
+from core.loads.lane_d import HasilPola
 from core.mct.writer import Berkas, tulis_semua
 from core.models import Proyek
 from core.validate import LaporanValidasi, validasi
@@ -60,7 +61,7 @@ def jalankan(
 ) -> Paket:
     """Jalankan pipeline lengkap dan kembalikan seluruh keluaran."""
     hasil = generate(proyek)
-    hasil_pola = hitung_proyek(proyek, hasil.daftar_pola)
+    hasil_pola = hitung_sesuai_mode(proyek, hasil.daftar_pola)
     laporan = validasi(hasil)
 
     paket = Paket(proyek=proyek, hasil=hasil, hasil_pola=hasil_pola, laporan=laporan)
