@@ -52,10 +52,10 @@ def _isi_berkas() -> None:
     if not isinstance(isi, str):
         ui.label(
             f"{nama} adalah berkas biner ({len(isi):,} byte) - simpan untuk membukanya."
-        ).classes("text-sm opacity-70")
+        ).classes("teks-sub")
         return
     teks, ket = teks_pratinjau(isi, _st()["cari"])
-    ui.label(ket).classes("text-xs opacity-70")
+    ui.label(ket).classes("teks-bantu")
     with ui.scroll_area().classes("w-full h-[420px] rounded-lg border border-gray-500/30"):
         ui.label(teks).classes("font-mono text-xs whitespace-pre")
 
@@ -68,14 +68,12 @@ def _pratinjau_berkas() -> None:
     if _st()["berkas"] not in paket.berkas:
         _st()["berkas"] = teks[0] if teks else ""
     with ui.row().classes("w-full gap-3 no-wrap"):
-        ui.select(list(paket.berkas), label="Berkas", value=_st()["berkas"] or None).props(
-            "outlined dense"
-        ).classes("w-72").on_value_change(
-            lambda e: (_st().update(berkas=e.value or ""), _isi_berkas.refresh())
-        )
+        ui.select(list(paket.berkas), label="Berkas", value=_st()["berkas"] or None).classes(
+            "w-72"
+        ).on_value_change(lambda e: (_st().update(berkas=e.value or ""), _isi_berkas.refresh()))
         ui.input(
             "Cari di dalam berkas", value=_st()["cari"], placeholder="mis. K1_L3 atau EQ_X_000"
-        ).props("outlined dense clearable debounce=400").classes("flex-1").on_value_change(
+        ).props("clearable debounce=400").classes("flex-1").on_value_change(
             lambda e: (_st().update(cari=e.value or ""), _isi_berkas.refresh())
         )
     _isi_berkas()
@@ -253,15 +251,13 @@ def _isi() -> None:
         with k.kartu("Hasil validasi", "rule", kelas="flex-[1.4] min-w-[480px]"):
             _validasi()
 
-    with k.kartu(
-        "Pratinjau berkas", "plagiarism", "Isi MCT / CSV hasil generate, dengan pencarian"
-    ):
+    with k.kartu("Pratinjau berkas", "plagiarism"):
         _pratinjau_berkas()
 
     with k.kartu(
         "Rekap kombinasi",
         "list_alt",
-        "Satu baris per kombinasi, dengan tab tujuan dan deviasi (F-11.2)",
+        bantuan="Satu baris per kombinasi, dengan tab tujuan dan deviasi.",
     ):
         rekap = baris_rekap()
         if rekap:
@@ -274,7 +270,7 @@ def _isi() -> None:
             k.tabel(rekap, tinggi="h-96")
 
     if "laporan.pdf" in paket.berkas:
-        with k.kartu("Pratinjau laporan", "picture_as_pdf", "Laporan Typst dengan dasar teori SNI"):
+        with k.kartu("Pratinjau laporan", "picture_as_pdf"):
             ui.element("iframe").props(f'src="/berkas/laporan.pdf?h={paket.hash8}"').classes(
                 "w-full rounded-lg border-0"
             ).style("height: 78vh")

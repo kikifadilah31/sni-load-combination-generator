@@ -4,13 +4,16 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from itertools import groupby
 from pathlib import Path
 from typing import Any
 
 from nicegui import app, run, ui
 
 from core.label import TEKS
+from core.status import KodeStatus
 from ui_nicegui import komponen as k
+from ui_nicegui import tema
 from ui_nicegui.state import SESI
 
 
@@ -21,27 +24,33 @@ class Halaman:
     ikon: str
     #: Kunci status di :data:`core.status.LANGKAH`; kosong = tanpa status.
     langkah: str
+    #: Kelompok di panel navigasi.
+    grup: str
 
 
 HALAMAN = (
-    Halaman("/", "Proyek", "folder_open", "Proyek"),
-    Halaman("/geometri", "Geometri & Material", "straighten", "Geometri & Material"),
-    Halaman("/loadcase", "Load Case", "layers", "Load Case"),
-    Halaman("/pola", "Pola Pembebanan", "grid_view", "Pola Pembebanan"),
-    Halaman("/faktor", "Faktor Beban", "functions", "Faktor Beban"),
-    Halaman("/gempa", "Gempa", "waves", "Gempa"),
-    Halaman("/lalu-lintas", "Beban Lalu Lintas", "local_shipping", "Beban Lalu Lintas"),
-    Halaman("/tekanan-tanah", "Tekanan Tanah", "landscape", "Tekanan Tanah"),
-    Halaman("/angin", "Beban Angin", "air", "Beban Angin"),
-    Halaman("/generate", "Generate", "bolt", "Generate"),
-    Halaman("/output", "Output", "inventory_2", "Output"),
-    Halaman("/referensi", "Referensi", "menu_book", ""),
+    Halaman("/", "Proyek", "folder_open", "Proyek", "Data proyek"),
+    Halaman("/geometri", "Geometri & Material", "straighten", "Geometri & Material", "Data proyek"),
+    Halaman("/loadcase", "Load Case", "layers", "Load Case", "Data proyek"),
+    Halaman("/lalu-lintas", "Beban Lalu Lintas", "local_shipping", "Beban Lalu Lintas", "Beban"),
+    Halaman("/tekanan-tanah", "Tekanan Tanah", "landscape", "Tekanan Tanah", "Beban"),
+    Halaman("/angin", "Beban Angin", "air", "Beban Angin", "Beban"),
+    Halaman("/gempa", "Gempa", "waves", "Gempa", "Beban"),
+    Halaman("/pola", "Pola Pembebanan", "grid_view", "Pola Pembebanan", "Kombinasi"),
+    Halaman("/faktor", "Faktor Beban", "functions", "Faktor Beban", "Kombinasi"),
+    Halaman("/generate", "Generate", "bolt", "Generate", "Keluaran"),
+    Halaman("/output", "Output", "inventory_2", "Output", "Keluaran"),
+    Halaman("/referensi", "Referensi", "menu_book", "", "Bantuan"),
 )
 
 #: Mode jendela native (diisi app.main); menentukan dialog berkas OS vs unggah/unduh.
 MODE = {"native": False}
-#: Rute halaman yang sedang tampil, untuk menyorot navigasi.
-AKTIF = {"rute": "/"}
+
+
+def _navigasi() -> dict[str, Any]:
+    """Rute yang sedang dibuka, per jendela: tab peramban lain tidak ikut berubah."""
+    return k.state_halaman("navigasi", {"rute": "/"})
+
 
 #: Filter dialog berkas OS. pywebview hanya menerima deskripsi berupa huruf, angka,
 #: garis bawah, dan spasi: tanda hubung (mis. "SNI-MCT") membuat dialog gagal dibuka.
@@ -87,7 +96,7 @@ def gelap() -> bool:
 async def konfirmasi(judul: str, teks: str, ya: str = "Lanjutkan") -> bool:
     with ui.dialog() as d, ui.card().classes("kartu p-6 gap-4 max-w-md"):
         ui.label(judul).classes("text-lg font-semibold")
-        ui.label(teks).classes("text-sm opacity-80")
+        ui.label(teks).classes("teks-sub")
         with ui.row().classes("w-full justify-end gap-2"):
             ui.button("Batal", on_click=lambda: d.submit(False)).props("flat")
             ui.button(ya, on_click=lambda: d.submit(True)).props("unelevated color=primary")
@@ -240,12 +249,21 @@ def _nama_berkas() -> str:
 async def aksi_generate(sertakan_pdf: bool = True) -> None:
     if SESI.sedang_generate:
         return
+    # Tombol yang diklik dibangun ulang saat status berubah, jadi pesan dan
+    # perpindahan halaman dikirim lewat jendelanya, bukan lewat slot tombol itu.
+    with ui.context.client:
+        await _generate(sertakan_pdf)
+
+
+async def _generate(sertakan_pdf: bool) -> None:
     SESI.sedang_generate = True
     SESI.umumkan()
     notif = ui.notification("Menyusun kombinasi dan berkas MCT ...", spinner=True, timeout=None)
     try:
         paket = await run.io_bound(SESI.generate, sertakan_pdf)
     except Exception as exc:
+        SESI.sedang_generate = False
+        SESI.umumkan()
         notif.dismiss()
         ui.notify(f"Generate gagal: {exc}", type="negative", multi_line=True)
         return
@@ -274,37 +292,78 @@ def ganti_tema() -> None:
 # ---------------------------------------------------------------------------
 @ui.refreshable
 def info_proyek() -> None:
-    with ui.row().classes("items-center gap-2 no-wrap"):
-        ui.label(SESI.proyek.meta.nama_proyek).classes(
-            "text-base font-medium truncate max-w-[340px]"
+    berkas = SESI.berkas
+    with ui.row().classes("items-center gap-2 no-wrap min-w-0"):
+        nama = ui.label(SESI.proyek.meta.nama_proyek).classes(
+            "text-base font-medium truncate max-w-[300px]"
         )
+        if berkas is not None:
+            nama.tooltip(f"Berkas: {berkas}")
         if SESI.ada_perubahan:
-            ui.badge("belum disimpan", color="amber-7").props("rounded").classes("text-[10px]")
-        if SESI.berkas is not None:
-            ui.label(SESI.berkas.name).classes("text-xs opacity-70 truncate max-w-[220px]")
+            ui.badge("belum disimpan", color="amber-3", text_color="grey-10").props(
+                "rounded"
+            ).classes("text-[11px] shrink-0 max-md:hidden")
 
 
 @ui.refreshable
 def navigasi() -> None:
     status = SESI.status()
-    with ui.list().classes("w-full"):
-        for h in HALAMAN:
-            aktif = AKTIF["rute"] == h.rute
-            kode, teks = status.get(h.langkah, ("kosong", "")) if h.langkah else (None, "")
-            with (
-                ui.item(on_click=lambda r=h.rute: ui.navigate.to(r))
-                .classes("nav-item" + (" nav-aktif" if aktif else ""))
-                .props("clickable dense")
-            ):
+    with ui.list().classes("w-full pb-2"):
+        for grup, isi in groupby(HALAMAN, key=lambda h: h.grup):
+            ui.label(grup).classes("nav-grup")
+            for h in isi:
+                _item_navigasi(h, status.get(h.langkah))
+
+
+def _item_navigasi(h: Halaman, status: tuple[KodeStatus, str] | None) -> None:
+    aktif = _navigasi()["rute"] == h.rute
+    with (
+        ui.item(on_click=lambda: ui.navigate.to(h.rute))
+        .classes("nav-item" + (" nav-aktif" if aktif else ""))
+        .props("clickable dense")
+        .mark(f"nav-{h.rute.strip('/') or 'proyek'}")
+    ):
+        with ui.item_section().props("avatar"):
+            ui.icon(h.ikon, size="xs").classes("text-primary" if aktif else "opacity-70")
+        with ui.item_section():
+            ui.item_label(h.judul).classes("font-medium" if aktif else "")
+            if status and status[1]:
+                ui.item_label(status[1]).props("caption").classes("truncate")
+        if status is not None:
+            kode, teks = status
+            with ui.item_section().props("side"):
+                ui.icon(k.IKON_STATUS[kode], size="xs", color=k.WARNA_STATUS[kode])
+            if teks:
+                ui.tooltip(teks).props('anchor="center right" self="center left"')
+
+
+@ui.refreshable
+def ringkasan_status() -> None:
+    """Chip jumlah langkah yang bermasalah; klik membuka daftarnya."""
+    status = SESI.status()
+    perlu = [
+        (h, *status[h.langkah])
+        for h in HALAMAN
+        if h.langkah and status[h.langkah][0] in ("perhatian", "error")
+    ]
+    if not perlu:
+        return
+    ada_error = any(kode == "error" for _, kode, _ in perlu)
+    with (
+        ui.button(f"{len(perlu)} perlu perhatian", icon="error_outline")
+        .props("flat dense no-caps color=white")
+        .classes("rounded-lg px-3 shrink-0 max-md:hidden " + ("bg-red-600" if ada_error else ""))
+        .mark("ringkasan-status"),
+        ui.menu() as menu,
+        ui.list().classes("w-[360px] py-1"),
+    ):
+        for h, kode, teks in perlu:
+            with ui.item(on_click=_lalu_tutup(menu, _ke(h.rute))).props("clickable"):
                 with ui.item_section().props("avatar"):
-                    ui.icon(h.ikon).classes("text-primary" if aktif else "opacity-70")
+                    ui.icon(k.IKON_STATUS[kode], size="xs", color=k.WARNA_STATUS[kode])
                 with ui.item_section():
-                    ui.item_label(h.judul).classes("font-medium" if aktif else "")
-                    if teks:
-                        ui.item_label(teks).props("caption").classes("truncate")
-                if kode is not None:
-                    with ui.item_section().props("side"):
-                        ui.icon(k.IKON_STATUS[kode], size="xs", color=k.WARNA_STATUS[kode])
+                    ui.item_label(h.judul)
+                    ui.item_label(teks).props("caption")
 
 
 def _ke(rute: str) -> Callable[[], None]:
@@ -312,6 +371,20 @@ def _ke(rute: str) -> Callable[[], None]:
         ui.navigate.to(rute)
 
     return buka
+
+
+def _lalu_tutup(
+    menu: ui.menu, aksi: Callable[[], Awaitable[None] | None]
+) -> Callable[[], Awaitable[None]]:
+    """Tutup menu, lalu jalankan aksinya."""
+
+    async def jalankan() -> None:
+        menu.close()
+        hasil = aksi()
+        if hasil is not None:
+            await hasil
+
+    return jalankan
 
 
 def _perintah() -> list[tuple[str, str, Callable[[], Awaitable[None] | None]]]:
@@ -334,7 +407,7 @@ def palet_perintah() -> ui.dialog:
     with ui.dialog().props("position=top") as d, ui.card().classes("kartu w-[560px] p-0 mt-20"):
         cari = (
             ui.input(placeholder="Ketik perintah atau nama halaman...")
-            .props("autofocus borderless clearable")
+            .props("autofocus borderless clearable", remove="outlined dense")
             .classes("w-full px-4 pt-2 text-base")
         )
         ui.separator()
@@ -370,55 +443,76 @@ def palet_perintah() -> ui.dialog:
     return d
 
 
+def _menu_lain() -> None:
+    """Aksi yang jarang dipakai, di balik satu tombol."""
+    with (
+        ui.button(icon="more_vert")
+        .props('flat round color=white aria-label="Menu lain"')
+        .classes("shrink-0")
+        .mark("menu-lain"),
+        ui.menu() as menu,
+        ui.list().classes("min-w-[250px] py-1"),
+    ):
+        for ikon, teks, pintasan, aksi in (
+            ("note_add", "Proyek baru", "", aksi_baru),
+            ("file_open", "Buka proyek", "Ctrl+O", aksi_buka),
+            ("save_as", "Simpan sebagai", "", lambda: aksi_simpan(True)),
+            ("contrast", "Tema terang / gelap", "", ganti_tema),
+        ):
+            with ui.item(on_click=_lalu_tutup(menu, aksi)).props("clickable"):
+                with ui.item_section().props("avatar"):
+                    ui.icon(ikon, size="xs")
+                ui.item_section(teks)
+                if pintasan:
+                    with ui.item_section().props("side"):
+                        ui.label(pintasan).classes("teks-bantu")
+
+
 def kerangka(rute: dict[str, Callable[[], None]]) -> None:
     """Bangun kerangka aplikasi dan sub-halaman."""
-    ui.add_css(k.CSS)
+    tema.pasang()
     ui.add_head_html(k.SKRIP_TIP)
-    ui.colors(primary="#2563eb", secondary="#1f4e79", accent="#a855f7")
     app.storage.client["tema"] = ui.dark_mode(gelap())
     ui.query("body").classes("latar")
     palet = palet_perintah()
 
-    with ui.left_drawer(value=True, bordered=True).classes("latar p-0").props("width=290") as laci:
-        ui.label("ALUR KERJA").classes("text-[11px] tracking-widest opacity-60 px-5 pt-4 pb-1")
+    with ui.left_drawer(bordered=True).classes("latar p-0 gap-0").props("width=270") as laci:
         navigasi()
-        ui.label("SNI 1725:2016 · SNI 2833:2016 · AASHTO LRFD").classes(
-            "text-[10px] opacity-50 px-5 pt-4"
-        )
+        ui.label("SNI 1725:2016 · SNI 2833:2016 · AASHTO LRFD").classes("teks-bantu px-5 pt-2 pb-4")
 
     with (
         ui.header().classes(
             "bg-gradient-to-r from-[#0f2f52] via-[#1f4e79] to-[#2563eb] text-white px-4 py-2"
         ),
-        ui.row().classes("w-full items-center gap-3 no-wrap"),
+        ui.row().classes("w-full items-center gap-2 no-wrap"),
     ):
-        ui.button(icon="menu", on_click=lambda: laci.toggle()).props("flat round color=white")
-        with ui.row().classes("items-center gap-2 no-wrap"):
+        ui.button(icon="menu", on_click=lambda: laci.toggle()).props(
+            'flat round color=white aria-label="Tampilkan navigasi"'
+        )
+        with ui.row().classes("items-center gap-2 no-wrap shrink-0 max-lg:hidden"):
             ui.icon("architecture", size="sm")
             ui.label(TEKS["judul_app"]).classes("text-lg font-semibold tracking-tight")
-        ui.separator().props("vertical dark").classes("mx-2 opacity-40")
+            ui.separator().props("vertical dark").classes("mx-2 opacity-40")
         info_proyek()
         ui.space()
+        ringkasan_status()
         with (
             ui.button(on_click=palet.open)
             .props("flat no-caps color=white")
-            .classes("bg-white/10 rounded-lg px-3")
+            .classes("bg-white/10 rounded-lg px-3 shrink-0")
+            .tooltip("Cari perintah (Ctrl+K)")
         ):
-            ui.icon("search", size="xs").classes("mr-2")
-            ui.label("Cari perintah").classes("text-sm opacity-90")
-            ui.badge("Ctrl K", color="white").props("outline").classes("ml-3 text-[10px]")
-        for ikon, tip, aksi in (
-            ("note_add", "Proyek baru", aksi_baru),
-            ("file_open", "Buka proyek (Ctrl+O)", aksi_buka),
-            ("save", "Simpan proyek (Ctrl+S)", aksi_simpan),
-        ):
-            ui.button(icon=ikon, on_click=aksi).props("flat round color=white").tooltip(tip)
-        ui.button("Generate", icon="bolt", on_click=aksi_generate).props(
+            ui.icon("search", size="xs")
+            with ui.row().classes("items-center gap-3 no-wrap ml-2 max-xl:hidden"):
+                ui.label("Cari perintah").classes("text-sm")
+                ui.label("Ctrl K").classes("text-[11px] border border-white/50 rounded px-1")
+        ui.button("Simpan", icon="save", on_click=lambda: aksi_simpan()).props(
+            "outline no-caps color=white"
+        ).classes("rounded-lg shrink-0").tooltip("Simpan proyek (Ctrl+S)")
+        ui.button("Generate", icon="bolt", on_click=lambda: aksi_generate()).props(
             "unelevated no-caps color=white text-color=primary"
-        ).classes("rounded-lg font-semibold").tooltip("Generate (Ctrl+G)")
-        ui.button(icon="contrast", on_click=ganti_tema).props("flat round color=white").tooltip(
-            "Tema terang / gelap"
-        )
+        ).classes("rounded-lg font-semibold shrink-0").tooltip("Generate (Ctrl+G)")
+        _menu_lain()
 
     async def tombol(e: Any) -> None:
         if not e.action.keydown or not e.modifiers.ctrl:
@@ -436,12 +530,13 @@ def kerangka(rute: dict[str, Callable[[], None]]) -> None:
     ui.keyboard(on_key=tombol)
     SESI.dengar(info_proyek.refresh)
     SESI.dengar(navigasi.refresh)
+    SESI.dengar(ringkasan_status.refresh)
 
     def bungkus(r: str, fungsi: Callable[[], None]) -> Callable[[], None]:
         def halaman() -> None:
-            AKTIF["rute"] = r
+            _navigasi()["rute"] = r
             navigasi.refresh()
-            with ui.column().classes("w-full max-w-7xl mx-auto px-6 py-6 gap-5"):
+            with ui.column().classes("w-full max-w-[1440px] mx-auto px-6 py-6 gap-5"):
                 fungsi()
 
         return halaman

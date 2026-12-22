@@ -145,20 +145,22 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy core report c
 ## Antarmuka
 
 Aplikasi [NiceGUI](https://nicegui.io) (paket `ui_nicegui/`): dua belas halaman di
-panel kiri, masing-masing dengan status kelengkapan (lengkap, perlu perhatian,
-belum diisi, error) dan ringkasan satu baris.
+panel kiri, dikelompokkan menurut alur kerja (Data proyek, Beban, Kombinasi,
+Keluaran, Bantuan), masing-masing dengan status kelengkapan (lengkap, perlu
+perhatian, belum diisi, error) dan ringkasan satu baris. Chip di header menghitung
+langkah yang perlu perhatian; klik untuk melihat daftarnya.
 
 | No | Halaman | Isi |
 |---|---|---|
 | 1 | Proyek | metadata dokumen, buka/simpan `.sniproj.json`, berkas terakhir, dasbor status |
 | 2 | Geometri & Material | bentang, lebar lantai (m), override jumlah lajur, potongan melintang interaktif, material, klasifikasi, faktor eta |
 | 3 | Load Case | tipe beban aktif, varian, nama, sumber statik / construction stage, `LCTYPE` / `ANAL`, mode prategang |
-| 4 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
-| 5 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
-| 6 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
-| 7 | Beban Lalu Lintas | tabel elemen dari CSV / MCT model, BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
-| 8 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
-| 9 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
+| 4 | Beban Lalu Lintas | tabel elemen dari CSV / MCT model, BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
+| 5 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
+| 6 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
+| 7 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
+| 8 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
+| 9 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
 | 10 | Generate | perkiraan jumlah kombinasi, opsi keluaran, jalankan pipeline |
 | 11 | Output | validasi berfilter, simpan per berkas / folder / ZIP, pratinjau isi berkas, rekap kombinasi, pratinjau PDF |
 | 12 | Referensi | tabel SNI, tipe beban, glosarium token nama, versi dan asumsi terbuka |
@@ -186,6 +188,17 @@ Pintasan: `Ctrl+K` palet perintah, `Ctrl+S` simpan, `Ctrl+O` buka, `Ctrl+G` gene
   sisi), dan lebar terbeban B diisi dalam meter. Berkas proyek lama (skema 1.18 ke
   bawah, lebar bersih dan trotoar dalam mm) dikonversi otomatis saat dibuka. Batas
   Tabel 11 di berkas data tetap dalam mm seperti di SNI.
+- **Load Case.** Satu baris per tipe beban: saklar, nama di MIDAS, dan ringkasan.
+  Klik baris untuk membuka varian, sumber beban, dan kode MIDAS. Kelompok beban
+  masa konstruksi tertutup selama tidak ada yang aktif.
+- **Halaman beban.** Geometri, Lalu Lintas, Angin, dan Gempa menaruh isian di kiri
+  dan hasil di kanan; rumusnya ada di panel lipat *Dasar perhitungan*. Lalu Lintas
+  dan Faktor Beban dibagi per tab. Titik kuning pada tab *Elemen model* berarti
+  elemen sasaran beban belum ada.
+- **Tekanan Tanah.** Isian terbagi dalam lima tab di kiri; koefisien dan gambar di
+  kanan tetap terlihat saat halaman digulir. Tab yang berisi nilai ditolak diberi
+  titik merah, dan peringatan titik kuning. Diagram beban dapat diperbesar selebar
+  jendela.
 - **Potongan melintang.** Halaman Geometri & Material menggambar lantai: lebar
   bersih dibagi menjadi lajur rencana (Tabel 11 atau override), trotoar, median,
   dan garis ukur lebar bersih, lebar total, serta B. Gambar mengikuti masukan;
@@ -371,7 +384,7 @@ merujuknya**. Kombinasi Kuat I di tab Concrete memakai `CBC, TD_1, 1.8`, jadi
 memakai `CB, TD_1, 1` dan membaca `TD_1` milik tab General. Pemetaannya ada
 di `anal_combo_per_kind` pada [`data/sni1725_2016.yaml`](data/sni1725_2016.yaml).
 
-Keduanya dapat diubah dari UI halaman **2. Load Case** → *Kode MIDAS
+Keduanya dapat diubah dari UI halaman **Load Case** → *Kode MIDAS
 (lanjutan)*, tanpa menyentuh kode program. Defaultnya ada di
 [`data/sni1725_2016.yaml`](data/sni1725_2016.yaml).
 
@@ -401,7 +414,7 @@ dapat menyebut **elemen mana** yang dibebani pada tiap pola papan catur.
 Akibatnya seluruh pola memakai daftar elemen yang sama, dan beban terpusat BGT
 mendarat di setiap elemen.
 
-Impor tabel elemen di halaman **6. Beban Lalu Lintas**, dari salah satu sumber:
+Impor tabel elemen di halaman **Beban Lalu Lintas**, dari salah satu sumber:
 
 | Sumber | Isi | Yang diperoleh |
 |---|---|---|
@@ -485,7 +498,7 @@ dengan bentang 75/120/75 m dan 2 lajur searah:
 | 011 | 195 m | 164,219 kN | 5 % (truk + BTR) | 328,438 kN |
 | 111 | 270 m | 210,625 kN | 5 % (truk + BTR) | 421,250 kN |
 
-Cara meletakkannya dipilih di halaman **6. Beban Lalu Lintas**, karena setiap perencana
+Cara meletakkannya dipilih di halaman **Beban Lalu Lintas**, karena setiap perencana
 punya kebiasaan sendiri:
 
 | Bentuk | Penulisan |
@@ -521,7 +534,7 @@ TR memang nol dan tidak ditulis.
 
 ### Input alinemen
 
-Halaman **6. Beban Lalu Lintas**: ketik di tabel atau impor CSV, bersama STA awal
+Halaman **Beban Lalu Lintas**: ketik di tabel atau impor CSV, bersama STA awal
 jembatan dan kecepatan rencana. Satu baris per segmen:
 
 ```
@@ -737,7 +750,7 @@ aktif tetapi tidak ada varian yang dapat dihitung.
 
 ## Beban angin (EWS dan EWL)
 
-Halaman **7. Beban Angin** menghitung angin pada struktur atas (Ps.9.6.1.1) dan
+Halaman **Beban Angin** menghitung angin pada struktur atas (Ps.9.6.1.1) dan
 pada kendaraan (Ps.9.6.1.2), lalu menulisnya ke `04_beban_angin.mct`. Berkas
 ini hanya merujuk load case, jadi cukup diimpor setelah `01_loadcase.mct`.
 
@@ -985,7 +998,7 @@ kolom dengan kolom nama kombinasi diulang di setiap blok.
 
 Lampiran ini menambah puluhan halaman — untuk benchmark 351 kombinasi, laporan
 tumbuh dari 26 menjadi 54 halaman. Matikan lewat *Sertakan lampiran matriks
-faktor di laporan PDF* pada halaman **8. Generate** bila hanya perlu laporan
+faktor di laporan PDF* pada halaman **Generate** bila hanya perlu laporan
 ringkas; pilihannya ikut tersimpan di berkas proyek.
 
 ---
@@ -1007,7 +1020,7 @@ combo perantara** `C_<nama>`. Keputusan CS-vs-statik hidup di 6 combo itu, bukan
 tersebar di ratusan kombinasi — persis alasan PRD F-6.5.1 memilih struktur dua
 tingkat. `TA` tidak termasuk: tekanan tanah bukan hasil tahapan pelaksanaan.
 
-Sumber diatur per beban di UI halaman **2. Load Case**:
+Sumber diatur per beban di UI halaman **Load Case**:
 
 | Sumber | `*STLDCASE` | Isi combo perantara |
 |---|---|---|
@@ -1066,7 +1079,7 @@ kini `USER`.
 
 ## Respons spektra SNI 2833:2016
 
-Halaman **5. Gempa** membuat respons spektra rencana dari PGA, S_s, dan S_1
+Halaman **Gempa** membuat respons spektra rencana dari PGA, S_s, dan S_1
 (peta gempa 7 % dalam 75 tahun, Gambar 1 - 3) serta kelas situs (Tabel 2):
 
 ```
@@ -1111,7 +1124,7 @@ pada mode ini tools **hanya merujuk**, tidak mendefinisikan.
 Nama yang dirujuk **wajib cocok persis** dengan model; bila tidak, MIDAS menolak
 impor dengan pesan `The specified load name ((null)) does not exist` yang tidak
 menyebut nama apa pun. Tools mengisinya dengan konvensi `EQ_<sumbu>_<sudut>`
-sebagai titik awal dan menyediakan tabel edit di UI halaman **5. Gempa**.
+sebagai titik awal dan menyediakan tabel edit di UI halaman **Gempa**.
 Validator **V-19** memperingatkan bila nama memuat karakter yang merusak MCT;
 nama tetap ditulis apa adanya karena harus cocok persis.
 

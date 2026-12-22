@@ -91,19 +91,17 @@ def _konstruksi() -> None:
     opsi = SESI.proyek.opsi_kombinasi
     if not opsi.tinjau_konstruksi:
         return
-    ui.select(LABEL_EDISI_AASHTO, label="Edisi AASHTO LRFD", value=opsi.edisi_aashto).props(
-        "outlined dense"
-    ).classes("w-full max-w-xl").on_value_change(
-        lambda e: (_opsi("edisi_aashto")(e), _konstruksi.refresh())
-    )
+    ui.select(LABEL_EDISI_AASHTO, label="Edisi AASHTO LRFD", value=opsi.edisi_aashto).classes(
+        "w-full max-w-xl"
+    ).on_value_change(lambda e: (_opsi("edisi_aashto")(e), _konstruksi.refresh()))
     semua = sni_data.kombinasi_dasar()
     _kotak_kombinasi([kk for kk, i in semua.items() if i.get("kelompok") == "konstruksi_aashto"])
-    ui.label(KETERANGAN_EDISI[opsi.edisi_aashto]).classes("text-xs opacity-70")
+    ui.label(KETERANGAN_EDISI[opsi.edisi_aashto]).classes("teks-bantu")
 
 
 @ui.refreshable
 def _ringkasan_sh() -> None:
-    ui.label(ringkasan_faktor_sh(SESI.proyek)).classes("text-xs opacity-70")
+    ui.label(ringkasan_faktor_sh(SESI.proyek)).classes("teks-bantu")
     if SESI.proyek.opsi_kombinasi.kuat_iv_aashto:
         ui.label(
             "Opsi non-SNI aktif: gamma_p Kuat IV = 1,50 untuk MS dan MA, tercetak sebagai "
@@ -179,12 +177,7 @@ def _matriks() -> None:
             .mark("faktor-matriks")
         )
         ui.label("Rujukan pasal per sel").classes("text-sm font-medium mt-2")
-        pilih = (
-            ui.select([], label="Kombinasi dasar")
-            .props("outlined dense")
-            .classes("w-60")
-            .mark("faktor-rujukan-dasar")
-        )
+        pilih = ui.select([], label="Kombinasi dasar").classes("w-60").mark("faktor-rujukan-dasar")
         grid_rujukan = k.tabel([], tinggi="h-56", flex=1)
 
     def ganti_dasar(e: Any) -> None:
@@ -221,24 +214,13 @@ def _override() -> None:
     dipakai = kombinasi_dipakai(p)
     kode = [kk for kk in sni_data.tipe_beban() if p.aktif(kk)]
     with ui.row().classes("w-full gap-3 items-end no-wrap"):
-        dasar = (
-            ui.select(dipakai, label="Kombinasi", value=dipakai[0] if dipakai else None)
-            .props("outlined dense")
-            .classes("w-40")
-        )
-        beban = (
-            ui.select(kode, label="Tipe beban", value=kode[0] if kode else None)
-            .props("outlined dense")
-            .classes("w-36")
-        )
-        nilai = (
-            ui.number("Faktor", value=1.0, step=0.05, format="%.4g")
-            .props("outlined dense")
-            .classes("w-32")
-        )
+        dasar = ui.select(
+            dipakai, label="Kombinasi", value=dipakai[0] if dipakai else None
+        ).classes("w-40")
+        beban = ui.select(kode, label="Tipe beban", value=kode[0] if kode else None).classes("w-36")
+        nilai = ui.number("Faktor", value=1.0, step=0.05, format="%.4g").classes("w-32")
         alasan = (
             ui.input("Alasan (wajib, mis. mengikuti praktik AASHTO)")
-            .props("outlined dense")
             .classes("flex-1")
             .mark("alasan-override")
         )
@@ -264,7 +246,7 @@ def _override() -> None:
 
     if not p.matriks_faktor:
         ui.label("Belum ada override. Seluruh faktor memakai default SNI 1725:2016.").classes(
-            "text-sm opacity-70"
+            "teks-sub"
         )
         return
     with ui.list().props("separator bordered").classes("w-full rounded-lg"):
@@ -286,28 +268,32 @@ def _override() -> None:
                         )
 
 
-def halaman() -> None:
-    k.judul_halaman(
-        "Faktor Beban", "Matriks Tabel 1 SNI 1725:2016 dan opsi ekspansi kombinasi", "functions"
-    )
-    p = SESI.proyek
-    opsi = p.opsi_kombinasi
+def _tab_kombinasi() -> None:
     semua = sni_data.kombinasi_dasar()
-
+    opsi = SESI.proyek.opsi_kombinasi
     with k.kartu("Kombinasi dasar yang digenerate", "checklist"):
         _kotak_kombinasi(
             [kk for kk, i in semua.items() if i.get("kelompok") != "konstruksi_aashto"]
         )
 
-    with k.kartu("Kombinasi masa konstruksi (AASHTO 5.12.5.3)", "construction"):
-        ui.html(CATATAN_KONSTRUKSI, sanitize=False).classes("text-sm opacity-80")
+    with k.kartu(
+        "Kombinasi masa konstruksi",
+        "construction",
+        rujukan="AASHTO 5.12.5.3",
+        bantuan=CATATAN_KONSTRUKSI,
+    ):
         ui.switch("Tinjau masa konstruksi", value=opsi.tinjau_konstruksi).on_value_change(
             lambda e: (_opsi("tinjau_konstruksi")(e), _konstruksi.refresh())
         )
         _konstruksi()
 
-    with ui.row().classes("w-full gap-5 items-start"):
-        with k.kartu("Opsi ekspansi", "tune", kelas="flex-1 min-w-[420px]"):
+
+def _tab_opsi() -> None:
+    opsi = SESI.proyek.opsi_kombinasi
+    with ui.grid(columns="repeat(auto-fit, minmax(420px, 1fr))").classes(
+        "w-full gap-5 items-start"
+    ):
+        with k.kartu("Opsi ekspansi", "tune"):
             ui.switch(
                 "Varian gamma_p maksimum & minimum (_MX / _MN)", value=opsi.gamma_p_min_max
             ).on_value_change(_opsi("gamma_p_min_max")).tooltip(
@@ -323,32 +309,30 @@ def halaman() -> None:
             ).on_value_change(lambda e: (_opsi("kuat_iv_aashto")(e), _ringkasan_sh.refresh()))
             ui.select(
                 LABEL_FAKTOR_SH, label="Faktor beban SH (susut & rangkak)", value=opsi.faktor_sh
-            ).props("outlined dense").classes("w-full").on_value_change(
+            ).classes("w-full").on_value_change(
                 lambda e: (_opsi("faktor_sh")(e), _ringkasan_sh.refresh())
             )
             _ringkasan_sh()
             ui.select(
                 LABEL_LAYAN_II, label="Layan II (kontrol leleh baja)", value=opsi.layan_ii
-            ).props("outlined dense").classes("w-full").on_value_change(_opsi("layan_ii"))
+            ).classes("w-full").on_value_change(_opsi("layan_ii"))
             ui.number(
                 "Ambang peringatan jumlah kombinasi",
                 value=opsi.ambang_peringatan,
                 min=1,
                 step=100,
                 format="%d",
-            ).props("outlined dense debounce=500").classes("w-full").on_value_change(
+            ).props("debounce=500").classes("w-full").on_value_change(
                 lambda e: _opsi("ambang_peringatan")(int(e.value)) if e.value else None
             )
 
-        with k.kartu("Tab desain & tipe kombinasi MIDAS", "tab", kelas="flex-1 min-w-[420px]"):
+        with k.kartu("Tab desain & tipe kombinasi MIDAS", "tab"):
             ui.select(
                 LABEL_ITYPE, label="Tipe kombinasi (iTYPE)", value=opsi.tipe_kombinasi_midas
-            ).props("outlined dense").classes("w-full").on_value_change(
-                _opsi("tipe_kombinasi_midas")
-            )
+            ).classes("w-full").on_value_change(_opsi("tipe_kombinasi_midas"))
             ui.select(
                 LABEL_MODE_REFERENSI, label="Struktur referensi baris", value=opsi.mode_referensi
-            ).props("outlined dense").classes("w-full").on_value_change(_opsi("mode_referensi"))
+            ).classes("w-full").on_value_change(_opsi("mode_referensi"))
             ui.switch(
                 "Combo perantara berstatus ACTIVE", value=opsi.combo_perantara_aktif
             ).on_value_change(_opsi("combo_perantara_aktif")).tooltip(
@@ -357,25 +341,39 @@ def halaman() -> None:
             ui.label("Tab desain per kombinasi dasar").classes("text-sm font-medium")
             _tab_desain()
 
+
+def _tab_matriks() -> None:
     with k.kartu(
         "Matriks faktor beban",
         "grid_on",
-        'Nilai "-" = tidak ditinjau (tidak ditulis ke MCT); "*" = menyimpang dari default SNI. '
-        "Nilai varian gamma_p maksimum; varian minimum dan temperatur dihitung saat generate.",
+        bantuan='Nilai "-" = tidak ditinjau (tidak ditulis ke MCT); "\\*" = menyimpang dari '
+        "default SNI. Nilai varian gamma_p maksimum; varian minimum dan temperatur dihitung "
+        "saat generate.",
     ):
         _matriks()
 
     with k.kartu(
         "Override manual",
         "edit",
-        "Override wajib beralasan, dicatat di log audit, dan dicetak sebagai DEVIASI (F-5.9). "
-        "Nilai override dipakai apa adanya - faktor eta tidak dikalikan lagi.",
+        bantuan="Override wajib beralasan, dicatat di log audit, dan dicetak sebagai "
+        "DEVIASI. Nilai override dipakai apa adanya - faktor eta tidak dikalikan lagi.",
     ):
         _override()
 
-    with k.kartu("Dasar teori", "school"):
-        for kunci in ("kombinasi", "gamma_p", "sh_segmental", "asd_gempa"):
-            k.rumus(kunci)
-            ui.separator()
 
+def halaman() -> None:
+    k.judul_halaman(
+        "Faktor Beban", "Matriks Tabel 1 SNI 1725:2016 dan opsi ekspansi kombinasi", "functions"
+    )
+    k.tab_halaman(
+        k.state_halaman("faktor", {"dasar": None}),
+        {
+            "kombinasi": ("Kombinasi", "checklist", _tab_kombinasi),
+            "opsi": ("Opsi & tab desain", "tune", _tab_opsi),
+            "matriks": ("Matriks & override", "grid_on", _tab_matriks),
+        },
+    )
+    k.panel_rumus(
+        ("kombinasi", "gamma_p", "sh_segmental", "asd_gempa"), "SNI 1725 Ps.6", "Dasar teori"
+    )
     SESI.dengar(_tab_desain.refresh)

@@ -68,12 +68,10 @@ def _override_lajur() -> None:
                 step=1,
                 format="%d",
             )
-            .props("outlined dense debounce=500")
-            .classes("w-48")
+            .props("debounce=500")
+            .classes("w-40")
         )
-        saklar = ui.switch(
-            "Override jumlah lajur Tabel 11", value=g.jumlah_lajur_override is not None
-        )
+        saklar = ui.switch("Atur jumlah lajur sendiri", value=g.jumlah_lajur_override is not None)
         n.set_enabled(saklar.value)
 
         @k.aman
@@ -156,7 +154,7 @@ def _editor_bentang() -> None:
             ):
                 ui.label(f"B{i + 1}").classes("text-xs font-semibold opacity-70 w-6")
                 ui.number(value=panjang, min=0.1, step=1, format="%g", suffix="m").props(
-                    "dense borderless debounce=500 input-class=text-right"
+                    "borderless debounce=500 input-class=text-right", remove="outlined"
                 ).classes("w-24").on_value_change(lambda e, i=i: ubah(i, e))
                 ui.button(icon="close", on_click=lambda i=i: hapus(i)).props(
                     "flat round dense size=sm"
@@ -166,126 +164,103 @@ def _editor_bentang() -> None:
         ).mark("tambah-bentang")
 
 
-def halaman() -> None:
-    k.judul_halaman(
-        "Geometri & Material",
-        "Bentang, lebar lantai, material bangunan atas, dan klasifikasi jembatan",
-        "straighten",
-    )
+def _kartu_bentang() -> None:
     p = SESI.proyek
-    _turunan()
-    _peringatan()
+    with k.kartu("Bentang", "linear_scale", "Panjang tiap bentang (m), urut dari awal jembatan"):
+        ui.toggle(LABEL_TIPE, value=p.geometri.tipe).props("no-caps unelevated").on_value_change(
+            k.perbarui("geometri", "tipe")
+        )
+        _editor_bentang()
 
-    with ui.row().classes("w-full gap-5 items-start"):
-        with ui.column().classes("flex-1 gap-5 min-w-[420px]"):
-            with k.kartu(
-                "Bentang", "linear_scale", "Panjang tiap bentang (m), urut dari awal jembatan"
-            ):
-                ui.toggle(LABEL_TIPE, value=p.geometri.tipe).props(
-                    "no-caps unelevated"
-                ).on_value_change(k.perbarui("geometri", "tipe"))
-                _editor_bentang()
 
-            with k.kartu("Lebar lantai", "width_wide", "Semua lebar dalam meter"):
-                with ui.row().classes("w-full gap-3 no-wrap"):
-                    ui.number(
-                        "Lebar bersih",
-                        value=p.geometri.lebar_bersih_m,
-                        min=0.1,
-                        step=0.05,
-                        suffix="m",
-                        format="%g",
-                    ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                        k.perbarui("geometri", "lebar_bersih_m")
-                    ).tooltip("Lebar jalur lalu lintas di antara kerb, dasar Tabel 11").mark(
-                        "lebar-bersih"
-                    )
-                    ui.number(
-                        "Lebar trotoar (per sisi)",
-                        value=p.geometri.lebar_trotoar_m,
-                        min=0,
-                        step=0.05,
-                        suffix="m",
-                        format="%g",
-                    ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                        k.perbarui("geometri", "lebar_trotoar_m")
-                    ).tooltip("Trotoar di kedua sisi lantai dengan lebar yang sama").mark(
-                        "lebar-trotoar"
-                    )
-                with ui.row().classes("w-full gap-3 items-center no-wrap"):
-                    ui.number(
-                        "Lebar terbeban B",
-                        value=p.geometri.lebar_terbeban_m,
-                        min=0.1,
-                        step=0.05,
-                        suffix="m",
-                        format="%g",
-                    ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                        k.perbarui("geometri", "lebar_terbeban_m")
-                    ).tooltip("Lebar beban lajur D: BTR q x B dan BGT p x B (Ps.8.3.3)")
-                    ui.switch("Median", value=p.geometri.median).on_value_change(
-                        k.perbarui("geometri", "median")
-                    )
-                _override_lajur()
+def _kartu_lebar() -> None:
+    p = SESI.proyek
+    with k.kartu("Lebar lantai", "width_wide", "Semua lebar dalam meter"):
+        with ui.row().classes("w-full gap-3 no-wrap"):
+            ui.number(
+                "Lebar bersih",
+                value=p.geometri.lebar_bersih_m,
+                min=0.1,
+                step=0.05,
+                suffix="m",
+                format="%g",
+            ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                k.perbarui("geometri", "lebar_bersih_m")
+            ).tooltip("Lebar jalur lalu lintas di antara kerb, dasar Tabel 11").mark("lebar-bersih")
+            ui.number(
+                "Lebar trotoar (per sisi)",
+                value=p.geometri.lebar_trotoar_m,
+                min=0,
+                step=0.05,
+                suffix="m",
+                format="%g",
+            ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                k.perbarui("geometri", "lebar_trotoar_m")
+            ).tooltip("Trotoar di kedua sisi lantai dengan lebar yang sama").mark("lebar-trotoar")
+        with ui.row().classes("w-full gap-3 items-center no-wrap"):
+            ui.number(
+                "Lebar terbeban B",
+                value=p.geometri.lebar_terbeban_m,
+                min=0.1,
+                step=0.05,
+                suffix="m",
+                format="%g",
+            ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                k.perbarui("geometri", "lebar_terbeban_m")
+            ).tooltip("Lebar beban lajur D: BTR q x B dan BGT p x B (Ps.8.3.3)")
+            ui.switch("Median", value=p.geometri.median).on_value_change(
+                k.perbarui("geometri", "median")
+            )
+        _override_lajur()
 
-            with k.kartu(
-                "Potongan melintang",
-                "view_column",
-                "Arahkan mouse ke lajur, trotoar, atau garis ukur untuk melihat nilainya",
-            ):
-                gambar = (
-                    ui.html(_svg_potongan(), sanitize=False)
-                    .classes("w-full")
-                    .mark("geometri-potongan")
+
+def _kartu_material() -> None:
+    p = SESI.proyek
+    with k.kartu("Material dan klasifikasi", "category"):
+        ui.select(
+            LABEL_MATERIAL, label="Material bangunan atas", value=p.material.bangunan_atas
+        ).classes("w-full").on_value_change(k.perbarui("material", "bangunan_atas"))
+        ui.switch("Boks girder baja", value=p.material.boks_girder_baja).on_value_change(
+            k.perbarui("material", "boks_girder_baja")
+        )
+        ui.select(
+            LABEL_KONDISI_MA,
+            label="Kondisi beban mati tambahan",
+            value=p.material.kondisi_ma,
+        ).classes("w-full").on_value_change(k.perbarui("material", "kondisi_ma"))
+        ui.select(
+            LABEL_KEPENTINGAN,
+            label="Klasifikasi kepentingan",
+            value=p.klasifikasi.kepentingan,
+        ).classes("w-full").on_value_change(k.perbarui("klasifikasi", "kepentingan"))
+
+
+def _kartu_eta() -> None:
+    p = SESI.proyek
+    with k.kartu("Faktor pengubah respons", "tune", rujukan="Ps.5.5 - 5.7"):
+        ui.switch("Terapkan η pada keadaan ultimit", value=p.eta.terapkan).on_value_change(
+            k.perbarui("eta", "terapkan")
+        )
+        with ui.row().classes("w-full gap-3 no-wrap"):
+            for field, label in (("d", "η_D"), ("r", "η_R"), ("i", "η_I")):
+                isian = (
+                    ui.number(label, value=getattr(p.eta, field), step=0.05, format="%.2f")
+                    .props("debounce=500")
+                    .classes("flex-1 min-w-0")
+                    .on_value_change(k.perbarui("eta", field))
                 )
+                k.label_simbol(isian)
 
-            with k.kartu("Material dan klasifikasi", "category"):
-                ui.select(
-                    LABEL_MATERIAL, label="Material bangunan atas", value=p.material.bangunan_atas
-                ).props("outlined dense").classes("w-full").on_value_change(
-                    k.perbarui("material", "bangunan_atas")
-                )
-                ui.switch("Boks girder baja", value=p.material.boks_girder_baja).on_value_change(
-                    k.perbarui("material", "boks_girder_baja")
-                )
-                ui.select(
-                    LABEL_KONDISI_MA,
-                    label="Kondisi beban mati tambahan",
-                    value=p.material.kondisi_ma,
-                ).props("outlined dense").classes("w-full").on_value_change(
-                    k.perbarui("material", "kondisi_ma")
-                )
-                ui.select(
-                    LABEL_KEPENTINGAN,
-                    label="Klasifikasi kepentingan",
-                    value=p.klasifikasi.kepentingan,
-                ).props("outlined dense").classes("w-full").on_value_change(
-                    k.perbarui("klasifikasi", "kepentingan")
-                )
 
-            with k.kartu("Faktor pengubah respons", "tune", "SNI 1725 Ps.5.5 - 5.7"):
-                ui.switch(
-                    "Terapkan eta pada keadaan ultimit", value=p.eta.terapkan
-                ).on_value_change(k.perbarui("eta", "terapkan"))
-                with ui.row().classes("w-full gap-3 no-wrap"):
-                    for field, label in (("d", "eta_D"), ("r", "eta_R"), ("i", "eta_I")):
-                        ui.number(
-                            label, value=getattr(p.eta, field), step=0.05, format="%.2f"
-                        ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                            k.perbarui("eta", field)
-                        )
-
-        with ui.column().classes("w-[440px] gap-5"), k.kartu("Dasar perhitungan", "school"):
-            k.rumus("le")
-            ui.separator()
-            k.rumus("fbd")
-            ui.separator()
-            k.rumus("jumlah_lajur")
-            ui.separator()
-            k.rumus("eta")
-
-    SESI.dengar(_turunan.refresh)
-    SESI.dengar(_peringatan.refresh)
+def _kartu_potongan() -> None:
+    with k.kartu(
+        "Potongan melintang",
+        "view_column",
+        "Arahkan mouse ke lajur, trotoar, atau garis ukur untuk melihat nilainya",
+    ):
+        gambar = (
+            ui.html(_svg_potongan(), sanitize=False).classes("w-full").mark("geometri-potongan")
+        )
 
     def perbarui_gambar() -> None:
         # Konten diganti di tempat: elemen (dan isian di sekitarnya) tidak dibangun ulang.
@@ -294,3 +269,24 @@ def halaman() -> None:
             gambar.set_content(svg)
 
     SESI.dengar_untuk(gambar, perbarui_gambar)
+
+
+def halaman() -> None:
+    k.judul_halaman(
+        "Geometri & Material",
+        "Bentang, lebar lantai, material bangunan atas, dan klasifikasi jembatan",
+        "straighten",
+    )
+    _turunan()
+    _peringatan()
+    with k.tata_letak() as (kiri, kanan):
+        with kiri:
+            _kartu_bentang()
+            _kartu_lebar()
+            _kartu_material()
+            _kartu_eta()
+        with kanan:
+            _kartu_potongan()
+    k.panel_rumus(("le", "fbd", "jumlah_lajur", "eta"), "SNI 1725 Ps.5.5 - 5.7, 8.6, Tabel 11")
+    SESI.dengar(_turunan.refresh)
+    SESI.dengar(_peringatan.refresh)

@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import copy
 import functools
-from collections.abc import Callable, Iterator
+import html
+import re
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from typing import Any
 
@@ -28,26 +30,6 @@ IKON_STATUS: dict[KodeStatus, str] = {
     "kosong": "radio_button_unchecked",
     "error": "cancel",
 }
-
-CSS = """
-:root { --brand: #1f4e79; }
-body { font-family: Inter, Roboto, 'Segoe UI', sans-serif; }
-.kartu { border-radius: 14px; }
-.body--light .kartu { background: #fff; border: 1px solid #e5e7eb;
-  box-shadow: 0 1px 2px rgba(0,0,0,.04); }
-.body--dark .kartu { background: #1e2430; border: 1px solid #2d3545; }
-html, body.body--light { background: #f5f7fb !important; }
-body.body--dark { background: #121620 !important; }
-.body--light .latar { background: #f5f7fb; }
-.body--dark .latar { background: #121620; }
-.rumus svg { max-width: 100%; height: auto; }
-.body--dark .rumus svg { filter: invert(0.88) hue-rotate(180deg); }
-.metrik-nilai { font-variant-numeric: tabular-nums; }
-.nav-item { border-radius: 10px; margin: 2px 8px; }
-.nav-aktif { background: rgba(59,130,246,.14); }
-.ag-theme-quartz-dark, .ag-theme-quartz { --ag-font-size: 13px; }
-"""
-
 
 #: Tooltip umum: elemen ber-``data-tip`` (mis. bagian SVG) menampilkan teksnya saat
 #: disorot mouse. Dipasang sekali per klien oleh kerangka aplikasi.
@@ -132,30 +114,178 @@ def perbarui(bagian: str, field: str) -> Callable[[Any], None]:
     return tulis
 
 
+#: ``K_AE`` atau ``γ_s``: huruf, lalu garis bawah, lalu subskripnya.
+_POLA_SIMBOL = re.compile(r"([^\W\d_]+)_([^\W_]+)")
+
+
+def html_simbol(teks: str) -> str:
+    """Teks dengan notasi ``K_AE`` menjadi HTML bersubskrip (``K<sub>AE</sub>``)."""
+    return _POLA_SIMBOL.sub(r"\1<sub>\2</sub>", html.escape(teks, quote=False))
+
+
+def simbol(teks: str) -> ui.html:
+    """Label yang menampilkan simbol dengan subskrip."""
+    return ui.html(html_simbol(teks), sanitize=False).classes("simbol")
+
+
+def label_simbol(isian: ui.element) -> None:
+    """Tampilkan label isian Quasar dengan subskrip, bila memuat simbol."""
+    teks = str(isian.props.get("label") or "")
+    if html_simbol(teks) != html.escape(teks, quote=False):
+        with isian.add_slot("label"):
+            simbol(teks)
+
+
+def bantuan(teks: str) -> None:
+    """Tombol ``?`` yang membuka penjelasan (markdown), di luar alur isian."""
+    with (
+        ui.button(icon="help_outline")
+        .props('flat round dense size=sm color=grey-6 aria-label="Penjelasan"')
+        .mark("bantuan"),
+        ui.menu().props("max-width=380px"),
+    ):
+        ui.markdown(teks).classes("text-sm px-4 py-2")
+
+
+def _kepala(judul: str, ikon: str, rujukan: str, teks_bantuan: str, kelas: str) -> None:
+    with ui.row().classes("items-center gap-2 w-full no-wrap"):
+        if ikon:
+            ui.icon(ikon, size="sm").classes("text-primary")
+        ui.label(judul).classes(kelas)
+        if teks_bantuan:
+            bantuan(teks_bantuan)
+        if rujukan:
+            ui.space()
+            ui.label(rujukan).classes("rujukan")
+
+
 @contextmanager
 def kartu(
-    judul: str = "", ikon: str = "", keterangan: str = "", kelas: str = ""
+    judul: str = "",
+    ikon: str = "",
+    keterangan: str = "",
+    kelas: str = "",
+    rujukan: str = "",
+    bantuan: str = "",
 ) -> Iterator[ui.card]:
+    """Kartu berjudul; ``rujukan`` = pasal di kanan judul, ``bantuan`` = isi tombol ?."""
     with ui.card().classes(f"kartu w-full p-5 gap-3 {kelas}").props("flat") as c:
         if judul:
-            with ui.row().classes("items-center gap-2 w-full no-wrap"):
-                if ikon:
-                    ui.icon(ikon, size="sm").classes("text-primary")
-                ui.label(judul).classes("text-base font-semibold")
+            _kepala(judul, ikon, rujukan, bantuan, "judul-kartu")
             if keterangan:
-                ui.label(keterangan).classes("text-xs opacity-70 -mt-2")
+                ui.label(keterangan).classes("teks-bantu -mt-2")
         yield c
 
 
+def bagian(judul: str, rujukan: str = "", bantuan: str = "") -> None:
+    """Judul bagian di dalam kartu."""
+    _kepala(judul, "", rujukan, bantuan, "judul-bagian")
+
+
+@contextmanager
+def panel_lipat(
+    judul: str, ikon: str, rujukan: str = "", terbuka: bool = False
+) -> Iterator[ui.expansion]:
+    """Kartu yang tertutup sampai dibuka: rumus, tabel bantu, dasar perhitungan."""
+    with (
+        ui.card().classes("kartu w-full p-0").props("flat"),
+        ui.expansion(judul, caption=rujukan or None, icon=ikon, value=terbuka)
+        .classes("w-full")
+        .props('header-class="judul-kartu py-3"') as e,
+        ui.column().classes("w-full gap-3 px-3 pb-3"),
+    ):
+        yield e
+
+
+@contextmanager
+def tata_letak() -> Iterator[tuple[ui.column, ui.column]]:
+    """Dua kolom ``(isian, hasil)``; kolom hasil tetap terlihat saat digulir."""
+    with ui.element("div").classes("tata-wadah"), ui.element("div").classes("tata"):
+        kiri = ui.column().classes("w-full gap-5")
+        kanan = ui.column().classes("w-full gap-5 tata-hasil")
+        yield kiri, kanan
+
+
+def ajakan_aktif(teks: str, tombol: str, aksi: Callable[[], Any]) -> ui.card:
+    """Satu ajakan untuk halaman yang load case-nya nonaktif."""
+    with (
+        ui.card().classes("kartu w-full px-5 py-3").props("flat") as c,
+        ui.row().classes("w-full items-center gap-3 no-wrap"),
+    ):
+        ui.icon("info", size="sm").classes("text-primary")
+        ui.label(teks).classes("text-sm flex-1")
+        ui.button(tombol, on_click=aksi).props("unelevated no-caps color=primary").classes(
+            "rounded-lg shrink-0"
+        )
+    return c
+
+
+def baris_nilai(isi: list[tuple[str, str, str]]) -> ui.row:
+    """Nilai utama ``(simbol, nilai, keterangan)`` sebaris; keterangan jadi tooltip."""
+    with ui.row().classes("w-full items-center gap-x-5 gap-y-1") as wadah:
+        for nama, nilai, ket in isi:
+            with ui.row().classes("items-baseline gap-2 no-wrap") as butir:
+                simbol(nama).classes("teks-sub")
+                ui.label(nilai).classes("text-base font-semibold metrik-nilai")
+            if ket:
+                butir.tooltip(ket)
+    return wadah
+
+
+def tab_halaman(
+    st: dict[str, Any], isi: dict[str, tuple[str, str, Callable[[], None]]]
+) -> dict[str, ui.badge]:
+    """Halaman panjang dibagi per tab ``kunci -> (judul, ikon, pembuat isi)``.
+
+    Tab yang dibuka diingat di ``st["tab"]``. Mengembalikan titik penanda per tab
+    (tersembunyi) untuk menandai tab yang perlu perhatian.
+    """
+    tanda: dict[str, ui.badge] = {}
+    if st.get("tab") not in isi:
+        st["tab"] = next(iter(isi))
+    with (
+        ui.tabs()
+        .props(
+            "no-caps inline-label align=left breakpoint=0 active-color=primary "
+            "outside-arrows mobile-arrows"
+        )
+        .classes("w-full tab-rapat")
+        .mark("tab-halaman") as tabs
+    ):
+        for kunci, (judul, ikon, _) in isi.items():
+            with ui.tab(kunci, label=judul, icon=ikon):
+                tanda[kunci] = ui.badge(color="warning").props("floating rounded")
+                tanda[kunci].set_visibility(False)
+    with ui.tab_panels(tabs, value=st["tab"]).classes("w-full bg-transparent tab-isi"):
+        for kunci, (_, _, buat) in isi.items():
+            with (
+                ui.tab_panel(kunci).classes("p-0"),
+                ui.column().classes("w-full gap-5"),
+            ):
+                buat()
+    tabs.on_value_change(lambda e: st.update(tab=e.value))
+    return tanda
+
+
+def daftar_nilai(baris: list[tuple[str, str, str]]) -> ui.element:
+    """Daftar ringkas ``(simbol, nilai, keterangan)`` untuk hasil di sela isian."""
+    with ui.element("div").classes("daftar-nilai") as wadah:
+        for nama, nilai, ket in baris:
+            simbol(nama).classes("text-sm")
+            ui.label(nilai).classes("text-sm font-semibold metrik-nilai text-right")
+            simbol(ket).classes("teks-bantu")
+    return wadah
+
+
 def metrik(label: str, nilai: str, ket: str = "", ikon: str = "") -> None:
-    with ui.card().classes("kartu p-4 gap-1 min-w-[150px] flex-1").props("flat"):
+    with ui.card().classes("kartu p-4 gap-1 min-w-[150px] flex-1 self-stretch").props("flat"):
         with ui.row().classes("items-center gap-1"):
             if ikon:
                 ui.icon(ikon, size="xs").classes("opacity-60")
-            ui.label(label).classes("text-xs uppercase tracking-wide opacity-60")
+            simbol(label).classes("teks-bantu")
         ui.label(nilai).classes("text-xl font-semibold metrik-nilai")
         if ket:
-            ui.label(ket).classes("text-xs opacity-60")
+            simbol(ket).classes("teks-bantu")
 
 
 def chip_status(kode: KodeStatus, teks: str = "") -> None:
@@ -170,12 +300,22 @@ def rumus(kunci: str, keterangan: bool = True) -> None:
     with ui.column().classes("w-full gap-1"):
         with ui.row().classes("w-full items-baseline justify-between no-wrap"):
             ui.label(r.judul).classes("text-sm font-medium")
-            ui.label(r.pasal).classes("text-xs opacity-60 text-right")
+            ui.label(r.pasal).classes("teks-bantu text-right")
         ui.html(svg_rumus(kunci, ukuran_pt=12, warna="#111827"), sanitize=False).classes(
             "rumus w-full flex justify-center py-1"
         )
         if keterangan and r.keterangan:
-            ui.label(r.keterangan).classes("text-xs opacity-60")
+            ui.label(r.keterangan).classes("teks-bantu")
+
+
+def panel_rumus(daftar: Iterable[str], rujukan: str, judul: str = "Dasar perhitungan") -> None:
+    """Rumus sebuah halaman dalam panel yang tertutup, disusun berkolom."""
+    with (
+        panel_lipat(judul, "functions", rujukan),
+        ui.grid(columns="repeat(auto-fit, minmax(380px, 1fr))").classes("w-full gap-5"),
+    ):
+        for kunci in daftar:
+            rumus(kunci)
 
 
 def tips_aktif_diam(terbuka: bool = False) -> None:
@@ -201,21 +341,41 @@ def judul_halaman(judul: str, sub: str, ikon: str) -> None:
             ui.icon(ikon, size="md").classes("text-primary")
         with ui.column().classes("gap-0"):
             ui.label(judul).classes("text-2xl font-bold")
-            ui.label(sub).classes("text-sm opacity-70")
+            ui.label(sub).classes("teks-sub")
+
+
+#: Kolom berisi kalimat, dibuat lebih lebar daripada kolom nilai.
+KOLOM_TEKS = ("Deskripsi", "Isi", "Keterangan", "Arti", "Kriteria", "Penerapan per garis")
+
+
+def _kolom_tabel(baris: list[dict[str, Any]], opsi: dict[str, Any]) -> list[dict[str, Any]]:
+    """Definisi kolom yang mengisi lebar tabel; menggulir bila tabel terlalu sempit."""
+    return [
+        {
+            "field": nama,
+            "headerName": nama,
+            "wrapHeaderText": True,
+            "autoHeaderHeight": True,
+            "flex": 4 if nama in KOLOM_TEKS else 1,
+            "minWidth": 260 if nama in KOLOM_TEKS else 100,
+            **opsi,
+        }
+        for nama in (baris[0] if baris else ())
+    ]
 
 
 def tabel(baris: list[dict[str, Any]], tinggi: str = "h-80", **opsi_kolom: Any) -> ui.aggrid:
     """Tabel AG Grid baca-saja dari daftar dict."""
-    kolom = list(baris[0]) if baris else []
     return ui.aggrid(
         {
-            "columnDefs": [{"field": k, "headerName": k, **opsi_kolom} for k in kolom],
+            "columnDefs": _kolom_tabel(baris, opsi_kolom),
             "rowData": baris,
             # cellDataType False: kolom campuran angka/teks ("lurus", "-") tidak
             # ditebak sebagai angka sehingga tidak tampil "Invalid Number".
             "defaultColDef": {
                 "sortable": True,
-                "filter": True,
+                # Tabel pendek terbaca sekaligus; tombol filter hanya memotong judulnya.
+                "filter": len(baris) > 15,
                 "resizable": True,
                 "cellDataType": False,
             },
@@ -231,7 +391,7 @@ def isi_tabel(grid: ui.aggrid, baris: list[dict[str, Any]], **opsi_kolom: Any) -
     Grid tidak dibangun ulang, jadi urutan, filter, lebar kolom, dan posisi
     gulir pengguna tetap. Definisi kolom hanya dikirim ulang bila berubah.
     """
-    kolom = [{"field": k, "headerName": k, **opsi_kolom} for k in (list(baris[0]) if baris else [])]
+    kolom = _kolom_tabel(baris, opsi_kolom)
     if baris and grid.options.get("columnDefs") != kolom:
         grid.options["columnDefs"] = kolom
     if grid.options.get("rowData") == baris:

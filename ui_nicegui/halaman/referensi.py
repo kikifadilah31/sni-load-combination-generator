@@ -35,7 +35,7 @@ def _sub(teks: str) -> None:
 
 
 def _catatan(teks: str) -> None:
-    ui.label(teks).classes("text-sm opacity-70")
+    ui.label(teks).classes("teks-sub")
 
 
 def _kotak(teks: str, jenis: str = "info") -> None:
@@ -196,7 +196,7 @@ def _tab_glosarium() -> None:
     ):
         with ui.row().classes("items-center gap-3"):
             ui.label(nama).classes("font-mono text-sm text-primary")
-            ui.label(arti).classes("text-sm opacity-80")
+            ui.label(arti).classes("teks-sub")
     _catatan(
         f"Batas panjang nama: {sni_data.panjang_nama_maks()} karakter; nama yang melebihinya "
         "dipendekkan otomatis dengan sidik deterministik dan keunikannya divalidasi ulang."
@@ -228,7 +228,7 @@ def _tab_versi() -> None:
                 ui.label(s["kode"]).classes("font-semibold text-sm w-48 shrink-0")
                 with ui.column().classes("gap-0"):
                     ui.label(s["judul"]).classes("text-sm")
-                    ui.label(s["dipakai"]).classes("text-xs opacity-70")
+                    ui.label(s["dipakai"]).classes("teks-bantu")
     _sub("Format MCT yang sudah terbukti")
     _catatan(
         "Ketiga berkas keluaran pernah diimpor penuh ke MIDAS Civil NX pada model produksi tanpa "
@@ -250,7 +250,7 @@ def _tab_versi() -> None:
         for n, asumsi, lokasi in ASUMSI_TERBUKA:
             with ui.item(), ui.item_section():
                 with ui.row().classes("items-center gap-2"):
-                    ui.label(n).classes("font-mono text-xs opacity-70")
+                    ui.label(n).classes("font-mono teks-bantu")
                     ui.link(f"#{ISSUE_OQ[n]}", f"{URL_ISSUE}/{ISSUE_OQ[n]}", new_tab=True).classes(
                         "text-xs text-primary"
                     )
@@ -265,7 +265,11 @@ def halaman() -> None:
     k.judul_halaman(
         "Referensi", "Tabel SNI yang dipakai, glosarium nama, versi dan asumsi terbuka", "menu_book"
     )
-    with ui.tabs().props("align=left no-caps inline-label").classes("w-full") as tabs:
+    with (
+        ui.tabs()
+        .props("align=left no-caps inline-label breakpoint=0 active-color=primary")
+        .classes("w-full tab-rapat") as tabs
+    ):
         t1 = ui.tab("Tabel faktor beban", icon="grid_on")
         t2 = ui.tab("Tipe beban", icon="layers")
         t3 = ui.tab("Glosarium nama", icon="abc")

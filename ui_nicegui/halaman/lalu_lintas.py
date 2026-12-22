@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import Any
 
 from nicegui import ui
@@ -116,11 +117,13 @@ def baris_hasil(hasil: list[HasilPola]) -> list[dict[str, Any]]:
     ]
 
 
-def _nonaktif(kode: str) -> None:
-    with ui.row().classes("items-center gap-2 opacity-80"):
-        ui.icon("info", color="primary")
-        ui.label(f"Tipe beban {kode} sedang nonaktif.")
-        ui.link("Aktifkan di halaman Load Case", "/loadcase").classes("text-primary")
+def _nonaktif(kode: str, segarkan: Callable[[], Any]) -> None:
+    @k.aman
+    def nyalakan() -> None:
+        SESI.ubah(lambda p: setattr(p.load_cases[kode], "aktif", True))
+        segarkan()
+
+    k.ajakan_aktif(f"Tipe beban {kode} sedang nonaktif.", f"Aktifkan {kode}", nyalakan)
 
 
 def _aman_impor(judul: str, tipe: tuple[str, ...], accept: str, proses: Any) -> Any:
@@ -156,7 +159,7 @@ def _teks(data: bytes) -> str:
 def _tabel_elemen() -> None:
     elemen = elemen_proyek(SESI.proyek)
     if not SESI.proyek.beban_td.elemen_model:
-        ui.label("Tabel elemen belum diimpor.").classes("text-sm opacity-70")
+        ui.label("Tabel elemen belum diimpor.").classes("teks-sub")
         return
     baris = [
         {
@@ -215,9 +218,9 @@ def _banding() -> None:
     if elemen:
         with ui.row().classes("w-full gap-3"):
             k.metrik("Jumlah elemen", str(len(elemen)), ikon="tag")
-            k.metrik("Sigma L elemen", f"{sum(e.panjang_m for e in elemen):g} m", ikon="straighten")
+            k.metrik("ΣL elemen", f"{sum(e.panjang_m for e in elemen):g} m", ikon="straighten")
             k.metrik(
-                "Sigma bentang (Geometri)", f"{sum(p.geometri.bentang_m):g} m", ikon="architecture"
+                "Σ bentang (Geometri)", f"{sum(p.geometri.bentang_m):g} m", ikon="architecture"
             )
         ui.label("Panjang bentang: model vs halaman Geometri").classes("text-sm font-medium")
         k.tabel(ringkas(elemen, p.geometri.bentang_m), tinggi="h-44", flex=1)
@@ -230,14 +233,13 @@ def _banding() -> None:
         ui.label(
             "Tanpa tabel panjang elemen, seluruh pola memakai daftar elemen yang sama dan BGT "
             "jatuh di setiap elemen. Impor CSV/MCT agar tiap pola membebani bentangnya sendiri."
-        ).classes("text-sm opacity-70")
+        ).classes("teks-sub")
     s = (
         ui.select(
             LABEL_SUMBER_PANJANG,
             label="Sumber panjang bentang untuk L (rumus BTR)",
             value=td.sumber_panjang_bentang,
         )
-        .props("outlined dense")
         .classes("w-full max-w-xl")
         .on_value_change(k.perbarui("beban_td", "sumber_panjang_bentang"))
     )
@@ -251,20 +253,25 @@ def _hasil() -> None:
     p = SESI.proyek
     td = p.beban_td
     le = panjang_ekuivalen(p.geometri.bentang_m, p.geometri.tipe)
-    with ui.row().classes("w-full gap-3"):
-        k.metrik("L_E", f"{le:.2f} m", ikon="straighten")
-        k.metrik("FBD", f"{hitung_fbd(le):.0%}", ikon="bolt")
-        k.metrik(
-            "B dipakai", f"{td.lebar_terbeban_m or p.geometri.lebar_terbeban_m:g} m", ikon="width"
-        )
-        k.metrik("Garis girder", str(td.jumlah_garis_girder), ikon="view_column")
+    k.baris_nilai(
+        [
+            ("L_E", f"{le:.2f} m", "Panjang bentang ekuivalen"),
+            ("FBD", f"{hitung_fbd(le):.0%}", "Faktor beban dinamis, hanya untuk BGT"),
+            (
+                "B",
+                f"{td.lebar_terbeban_m or p.geometri.lebar_terbeban_m:g} m",
+                "Lebar terbeban yang dipakai",
+            ),
+            ("Garis girder", str(td.jumlah_garis_girder), "Beban dibagi rata ke garis ini"),
+        ]
+    )
     try:
         hasil = _hasil_pola()
     except ValueError as exc:
         ui.label(str(exc)).classes("text-negative")
         return
     baris = baris_hasil(hasil)
-    k.tabel(baris, tinggi="h-72", width=120)
+    k.tabel(baris, tinggi="h-72")
 
     async def unduh() -> None:
         if not baris:
@@ -280,16 +287,16 @@ def _hasil() -> None:
 def _tb() -> None:
     p = SESI.proyek
     if not p.aktif("TB"):
-        _nonaktif("TB")
+        _nonaktif("TB", _tb.refresh)
         return
     tb = p.beban_tb
     with ui.row().classes("w-full gap-3 items-end"):
-        ui.select(LABEL_BENTUK_TB, label="Bentuk beban", value=tb.bentuk).props(
-            "outlined dense"
-        ).classes("w-72").on_value_change(k.perbarui("beban_tb", "bentuk"))
+        ui.select(LABEL_BENTUK_TB, label="Bentuk beban", value=tb.bentuk).classes(
+            "w-72"
+        ).on_value_change(k.perbarui("beban_tb", "bentuk"))
         ui.number(
             "Eksentrisitas (m)", value=tb.eksentrisitas_m, min=0, max=20, step=0.1, format="%.3f"
-        ).props("outlined dense debounce=500").classes("w-44").on_value_change(
+        ).props("debounce=500").classes("w-44").on_value_change(
             k.perbarui("beban_tb", "eksentrisitas_m")
         ).tooltip(
             "Lengan gaya di atas sumbu elemen (LZ). Pasal 8.7: 1,8 m di atas permukaan jalan."
@@ -301,14 +308,13 @@ def _tb() -> None:
             "otomatis setengah, dibulatkan ke atas",
         )
     _tb_hasil()
-    k.rumus("tb")
 
 
 @ui.refreshable
 def _tb_hasil() -> None:
     p = SESI.proyek
     if p.aktif("TB"):
-        k.tabel(rekap_tb(_hasil_pola(), p.beban_tb.bentuk), tinggi="h-60", width=120)
+        k.tabel(rekap_tb(_hasil_pola(), p.beban_tb.bentuk), tinggi="h-60")
 
 
 def _lajur(bagian: str, field: str, otomatis: int, ket: str) -> None:
@@ -317,11 +323,11 @@ def _lajur(bagian: str, field: str, otomatis: int, ket: str) -> None:
 
     n = (
         ui.number("Lajur", value=nilai if manual else otomatis, min=1, max=12, step=1, format="%d")
-        .props("outlined dense debounce=500")
+        .props("debounce=500")
         .classes("w-28")
     )
     saklar = ui.switch("Atur sendiri", value=manual)
-    ket_label = ui.label().classes("text-xs opacity-70")
+    ket_label = ui.label().classes("teks-bantu")
 
     def tampil(aktif: bool) -> None:
         n.set_enabled(aktif)
@@ -399,33 +405,29 @@ def _tr_hasil() -> None:
         ui.label(
             "Alinemen belum diisi: jembatan dianggap lurus dan gaya sentrifugal tidak ditulis. "
             "Isi tabel atau impor CSV bila jembatan melengkung."
-        ).classes("text-sm opacity-70")
-        k.rumus("tr")
+        ).classes("teks-sub")
         return
     ui.label("Jari-jari per bentang").classes("text-sm font-medium")
-    k.tabel(ringkas_alinemen(p), tinggi="h-40", width=130)
-    k.rumus("tr")
+    k.tabel(ringkas_alinemen(p), tinggi="h-40")
     ui.label("Gaya sentrifugal per pola").classes("text-sm font-medium")
     baris = rekap_tr(_hasil_pola(), p.beban_tr.bentuk)
     if baris:
-        k.tabel(baris, tinggi="h-56", width=120)
+        k.tabel(baris, tinggi="h-56")
     else:
-        ui.label("Tidak ada bentang melengkung yang menerima beban lajur.").classes(
-            "text-sm opacity-70"
-        )
+        ui.label("Tidak ada bentang melengkung yang menerima beban lajur.").classes("teks-sub")
 
 
 @ui.refreshable
 def _tr() -> None:
     p = SESI.proyek
     if not p.aktif("TR"):
-        _nonaktif("TR")
+        _nonaktif("TR", _tr.refresh)
         return
     tr = p.beban_tr
     with ui.grid(columns="repeat(auto-fill, minmax(240px, 1fr))").classes("w-full gap-3"):
         ui.number(
             "STA awal jembatan (m)", value=p.alinemen.sta_awal_jembatan_m, step=10, format="%.3f"
-        ).props("outlined dense debounce=600").on_value_change(
+        ).props("debounce=600").on_value_change(
             k.perbarui("alinemen", "sta_awal_jembatan_m")
         ).tooltip("STA ujung awal jembatan dalam meter, mis. 12+000 = 12000.")
         ui.number(
@@ -435,27 +437,21 @@ def _tr() -> None:
             max=300,
             step=10,
             format="%.1f",
-        ).props("outlined dense debounce=500").on_value_change(
-            k.perbarui("beban_tr", "kecepatan_kmh")
+        ).props("debounce=500").on_value_change(k.perbarui("beban_tr", "kecepatan_kmh"))
+        ui.select(LABEL_BENTUK_TB, label="Bentuk beban", value=tr.bentuk).on_value_change(
+            k.perbarui("beban_tr", "bentuk")
         )
-        ui.select(LABEL_BENTUK_TB, label="Bentuk beban", value=tr.bentuk).props(
-            "outlined dense"
-        ).on_value_change(k.perbarui("beban_tr", "bentuk"))
-        ui.select(LABEL_RADIUS_PENENTU, label="Jari-jari penentu", value=tr.radius_penentu).props(
-            "outlined dense"
+        ui.select(
+            LABEL_RADIUS_PENENTU, label="Jari-jari penentu", value=tr.radius_penentu
         ).on_value_change(k.perbarui("beban_tr", "radius_penentu")).tooltip(
             "Satu truk menempati satu titik, jadi satu jari-jari harus dipilih per bentang."
         )
-        ui.select(LABEL_SISI, label="Sumbu y lokal elemen", value=tr.sumbu_y_lokal).props(
-            "outlined dense"
-        ).on_value_change(k.perbarui("beban_tr", "sumbu_y_lokal")).tooltip(
-            "Sisi sumbu y lokal terhadap arah STA bertambah; gaya menjauhi pusat lengkung."
-        )
+        ui.select(LABEL_SISI, label="Sumbu y lokal elemen", value=tr.sumbu_y_lokal).on_value_change(
+            k.perbarui("beban_tr", "sumbu_y_lokal")
+        ).tooltip("Sisi sumbu y lokal terhadap arah STA bertambah; gaya menjauhi pusat lengkung.")
         ui.number(
             "Eksentrisitas (m)", value=tr.eksentrisitas_m, min=0, max=20, step=0.1, format="%.3f"
-        ).props("outlined dense debounce=500").on_value_change(
-            k.perbarui("beban_tr", "eksentrisitas_m")
-        )
+        ).props("debounce=500").on_value_change(k.perbarui("beban_tr", "eksentrisitas_m"))
     with ui.row().classes("items-center gap-3"):
         _lajur(
             "beban_tr",
@@ -468,7 +464,7 @@ def _tr() -> None:
     ui.label(
         "Satu baris per segmen. Jari-jari 0 berarti tak hingga (lurus). Spiral berubah dari R awal "
         "ke R akhir; kelengkungan 1/R berubah linier terhadap STA."
-    ).classes("text-xs opacity-70")
+    ).classes("teks-bantu")
     with ui.row().classes("gap-2"):
         ui.button(
             "Impor CSV alinemen",
@@ -493,36 +489,17 @@ def _tr() -> None:
     _tr_hasil()
 
 
-def halaman() -> None:
-    k.judul_halaman(
-        "Beban Lalu Lintas",
-        'Lajur "D" (BTR + BGT), gaya rem TB, dan gaya sentrifugal TR (Pasal 8.3 - 8.8)',
-        "local_shipping",
-    )
+def _kartu_target() -> None:
     p = SESI.proyek
-    if not p.aktif("TD"):
-        with k.kartu("Beban lajur D", "local_shipping"):
-            _nonaktif("TD")
-        return
     td = p.beban_td
-    ui.label(
-        "Tools menghasilkan beban riil, bukan beban satuan yang diskalakan di load case. "
-        "Intensitas "
-        "dihitung ulang per pola karena L pada rumus BTR adalah total panjang bentang yang "
-        "terbeban "
-        "pada pola tersebut."
-    ).classes("text-sm opacity-80")
-
     with k.kartu("Target penerapan", "my_location"):
-        with ui.grid(columns="repeat(auto-fill, minmax(260px, 1fr))").classes("w-full gap-3"):
-            ui.select(LABEL_TARGET_TD, label="Bentuk beban di MIDAS", value=td.target).props(
-                "outlined dense"
+        with ui.grid(columns=1).classes("w-full gap-3"):
+            ui.select(
+                LABEL_TARGET_TD, label="Bentuk beban di MIDAS", value=td.target
             ).on_value_change(k.perbarui("beban_td", "target"))
-            ui.input("Arah beban", value=td.arah).props(
-                "outlined dense debounce=600"
-            ).on_value_change(k.perbarui("beban_td", "arah")).tooltip(
-                "mis. GZ untuk global sumbu Z"
-            )
+            ui.input("Arah beban", value=td.arah).props("debounce=600").on_value_change(
+                k.perbarui("beban_td", "arah")
+            ).tooltip("mis. GZ untuk global sumbu Z")
             ui.number(
                 "Jumlah garis girder",
                 value=td.jumlah_garis_girder,
@@ -530,7 +507,7 @@ def halaman() -> None:
                 max=50,
                 step=1,
                 format="%d",
-            ).props("outlined dense debounce=500").on_value_change(
+            ).props("debounce=500").on_value_change(
                 lambda e: (
                     k.aman(SESI.perbarui)("beban_td", jumlah_garis_girder=int(e.value))
                     if e.value
@@ -538,7 +515,9 @@ def halaman() -> None:
                 )
             ).tooltip("Beban dibagi rata ke sejumlah garis ini.")
         with ui.row().classes("w-full items-center gap-4 no-wrap"):
-            ui.label("Posisi BGT dalam bentang").classes("text-sm whitespace-nowrap")
+            ui.label("Posisi BGT").classes("text-sm whitespace-nowrap").tooltip(
+                "Rasio terhadap panjang bentang"
+            )
             ui.slider(min=0, max=1, step=0.05, value=td.posisi_bgt_rasio).props(
                 "label-always"
             ).classes("flex-1 max-w-md").on(
@@ -548,15 +527,15 @@ def halaman() -> None:
         with ui.row().classes("items-center gap-3"):
             lebar = (
                 ui.number(
-                    "Lebar terbeban khusus (m)",
+                    "Lebar khusus (m)",
                     value=td.lebar_terbeban_m or p.geometri.lebar_terbeban_m,
                     min=0.01,
                     max=1000,
                     step=0.5,
                     format="%.2f",
                 )
-                .props("outlined dense debounce=500")
-                .classes("w-56")
+                .props("debounce=500")
+                .classes("w-40")
             )
 
             @k.aman
@@ -564,9 +543,7 @@ def halaman() -> None:
                 SESI.perbarui("beban_td", lebar_terbeban_m=float(lebar.value) if e.value else None)
                 lebar.set_enabled(bool(e.value))
 
-            sw = ui.switch(
-                "Pakai lebar terbeban khusus untuk beban D", value=td.lebar_terbeban_m is not None
-            )
+            sw = ui.switch("Atur lebar terbeban sendiri", value=td.lebar_terbeban_m is not None)
             sw.on_value_change(pakai).tooltip(
                 f"Bila mati, dipakai lebar terbeban geometri: {p.geometri.lebar_terbeban_m:g} m."
             )
@@ -579,11 +556,78 @@ def halaman() -> None:
             )
             lebar.set_enabled(td.lebar_terbeban_m is not None)
 
+
+def _kartu_identifikasi() -> None:
+    td = SESI.proyek.beban_td
+    with k.kartu(
+        "Identifikasi elemen / node",
+        "ads_click",
+        bantuan="Dipakai hanya bila tabel panjang elemen kosong. Nama Structure Group masuk ke "
+        "field GROUP; "
+        "ELEM_LIST selalu berisi nomor elemen.",
+    ):
+        ui.select(
+            LABEL_MODE_ELEMEN, label="Cara menunjuk sasaran beban", value=td.elemen.mode
+        ).classes("w-full max-w-xl").on_value_change(
+            lambda e: k.aman(SESI.perbarui)(
+                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "mode": e.value}
+            )
+        )
+
+        @k.aman
+        def nilai_elemen(e: Any) -> None:
+            teks = str(e.value or "")
+            nilai = [
+                x.strip() for x in teks.replace("\n", ",").replace(" ", ",").split(",") if x.strip()
+            ]
+            SESI.perbarui(
+                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "nilai": nilai}
+            )
+
+        ui.textarea(
+            "Daftar sasaran",
+            value=", ".join(td.elemen.nilai),
+            placeholder="GIRDER_S1, GIRDER_S2  atau  101, 102, 103to120",
+        ).props("autogrow debounce=700").classes("w-full").on_value_change(nilai_elemen)
+        ui.switch(
+            "BGT kedua untuk momen negatif",
+            value=td.bgt_kedua_untuk_momen_negatif,
+        ).on_value_change(k.perbarui("beban_td", "bgt_kedua_untuk_momen_negatif")).tooltip(
+            "Pasal 8.3.1. Ditulis sebagai baris contoh yang dikomentari; posisi kritis ditentukan "
+            "perencana (OQ-7)."
+        )
+
+
+def _kartu_hasil() -> None:
+    with k.kartu(
+        "Hasil hitung per pola",
+        "calculate",
+        rujukan="Ps.8.3",
+        bantuan=(
+            "Beban riil, bukan beban satuan. Intensitas dihitung ulang per pola karena L pada "
+            "rumus BTR adalah total panjang bentang yang terbeban pada pola itu."
+        ),
+    ):
+        _hasil()
+
+
+def _tab_lajur() -> None:
+    with k.tata_letak() as (kiri, kanan):
+        with kiri:
+            _kartu_target()
+            _kartu_identifikasi()
+        with kanan:
+            _kartu_hasil()
+
+
+def _tab_elemen() -> None:
+    td = SESI.proyek.beban_td
     with k.kartu(
         "Tabel panjang elemen model",
         "table_rows",
-        "Impor MCT model (berisi *NODE, *ELEMENT, *SECT-PSCVALUE) atau CSV panjang elemen (kolom "
-        "No, Type, L). Dari tabel ini tools tahu elemen milik bentang mana, sehingga tiap pola "
+        bantuan="Impor MCT model (berisi `*NODE`, `*ELEMENT`, `*SECT-PSCVALUE`) atau CSV "
+        "panjang elemen (kolom No, Type, L). Dari tabel ini tools tahu elemen milik bentang "
+        "mana, sehingga tiap pola "
         "membebani bentangnya sendiri dan BGT jatuh satu kali per bentang. MCT juga memberi tinggi "
         "penampang ujung I / J untuk beban angin trapezoidal.",
     ):
@@ -593,7 +637,6 @@ def halaman() -> None:
                 value=td.daftar_elemen_mct,
                 placeholder="mis. 1001to1083 - kosong = semua elemen BEAM",
             )
-            .props("outlined dense")
             .classes("w-full max-w-xl")
             .tooltip(
                 "Elemen lantai jembatan, sintaks MIDAS (to / by). Pilar, perletakan, dan "
@@ -642,69 +685,60 @@ def halaman() -> None:
         _tabel_elemen()
         _banding()
 
-    with k.kartu(
-        "Identifikasi elemen / node",
-        "ads_click",
-        "Dipakai hanya bila tabel panjang elemen kosong. Nama Structure Group masuk ke "
-        "field GROUP; "
-        "ELEM_LIST selalu berisi nomor elemen.",
-    ):
-        ui.select(
-            LABEL_MODE_ELEMEN, label="Cara menunjuk sasaran beban", value=td.elemen.mode
-        ).props("outlined dense").classes("w-full max-w-xl").on_value_change(
-            lambda e: k.aman(SESI.perbarui)(
-                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "mode": e.value}
-            )
-        )
 
-        @k.aman
-        def nilai_elemen(e: Any) -> None:
-            teks = str(e.value or "")
-            nilai = [
-                x.strip() for x in teks.replace("\n", ",").replace(" ", ",").split(",") if x.strip()
-            ]
-            SESI.perbarui(
-                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "nilai": nilai}
-            )
-
-        ui.textarea(
-            "Daftar sasaran",
-            value=", ".join(td.elemen.nilai),
-            placeholder="GIRDER_S1, GIRDER_S2  atau  101, 102, 103to120",
-        ).props("outlined dense autogrow debounce=700").classes("w-full").on_value_change(
-            nilai_elemen
-        )
-        ui.switch(
-            "Sediakan BGT kedua untuk momen negatif maksimum (bentang menerus)",
-            value=td.bgt_kedua_untuk_momen_negatif,
-        ).on_value_change(k.perbarui("beban_td", "bgt_kedua_untuk_momen_negatif")).tooltip(
-            "Pasal 8.3.1. Ditulis sebagai baris contoh yang dikomentari; posisi kritis ditentukan "
-            "perencana (OQ-7)."
-        )
-
-    with k.kartu("Hasil hitung per pola", "calculate"):
-        _hasil()
-        with ui.expansion("Dasar teori beban lajur D", icon="school").classes("w-full"):
-            for kunci in ("q_btr", "w_btr", "p_bgt", "fbd"):
-                k.rumus(kunci)
-
+def _tab_rem() -> None:
     with k.kartu(
         "Gaya rem (TB)",
         "do_not_step",
-        "Dihitung per pola: bentang yang menerima BTR dan BGT juga menerima gaya rem. Arah "
-        "longitudinal (x lokal elemen), bekerja 1,8 m di atas permukaan jalan (Pasal 8.7).",
+        rujukan="Ps.8.7",
+        bantuan="Dihitung per pola: bentang yang menerima BTR dan BGT juga menerima gaya rem. Arah "
+        "longitudinal (x lokal elemen), bekerja 1,8 m di atas permukaan jalan.",
     ):
         _tb()
 
+
+def _tab_sentrifugal() -> None:
     with k.kartu(
         "Gaya sentrifugal (TR) dan alinemen horizontal",
         "turn_right",
-        "C = f v^2 / (g R) x berat truk 500 kN per lajur (Pasal 8.8). Jari-jari ditentukan dari "
+        rujukan="Ps.8.8",
+        bantuan="C = f v² / (g R) × berat truk 500 kN per lajur. Jari-jari ditentukan dari "
         "alinemen per STA; gaya diterapkan di setiap bentang yang menerima BTR dan BGT, "
         "tegak lurus "
         "sumbu jembatan, 1,8 m di atas permukaan jalan.",
     ):
         _tr()
 
+    for fungsi in (_banding.refresh, _hasil.refresh, _tb_hasil.refresh, _tr_hasil.refresh):
+        SESI.dengar(fungsi)
+
+
+def halaman() -> None:
+    k.judul_halaman(
+        "Beban Lalu Lintas",
+        'Lajur "D" (BTR + BGT), gaya rem TB, dan gaya sentrifugal TR',
+        "local_shipping",
+    )
+    if not SESI.proyek.aktif("TD"):
+        _nonaktif("TD", ui.navigate.reload)
+        return
+    tanda = k.tab_halaman(
+        _st(),
+        {
+            "lajur": ("Beban lajur D", "view_week", _tab_lajur),
+            "elemen": ("Elemen model", "table_rows", _tab_elemen),
+            "rem": ("Gaya rem", "do_not_step", _tab_rem),
+            "sentrifugal": ("Gaya sentrifugal", "turn_right", _tab_sentrifugal),
+        },
+    )
+    k.panel_rumus(("q_btr", "w_btr", "p_bgt", "fbd", "tb", "tr"), "SNI 1725 Ps.8.3 - 8.8")
+
+    def tandai() -> None:
+        # Tanpa tabel elemen maupun daftar manual, MCT beban belum bisa diimpor.
+        p = SESI.proyek
+        tanda["elemen"].set_visibility(not elemen_proyek(p) and not p.beban_td.elemen.nilai)
+
+    tandai()
+    SESI.dengar_untuk(tanda["elemen"], tandai)
     for fungsi in (_banding.refresh, _hasil.refresh, _tb_hasil.refresh, _tr_hasil.refresh):
         SESI.dengar(fungsi)

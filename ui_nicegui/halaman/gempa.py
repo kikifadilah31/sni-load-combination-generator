@@ -68,20 +68,24 @@ def _spektrum() -> None:
     sp = p.gempa.spektrum
     if not sp.aktif:
         ui.label(
-            "Respons spektra nonaktif. Nyalakan untuk menulis fungsi spektrum ke MIDAS."
-        ).classes("text-sm opacity-70")
+            "Nyalakan respons spektra untuk melihat kurvanya dan menulis fungsinya ke MIDAS."
+        ).classes("teks-sub")
         return
     try:
         par = parameter_spektrum(sp)
     except KelasSitusSpesifik as exc:
         ui.label(str(exc)).classes("text-negative text-sm")
         return
-    with ui.row().classes("w-full gap-3"):
-        k.metrik("A_s", f"{par.a_s:.4f} g", f"F_PGA {par.f_pga:.3f}")
-        k.metrik("S_DS", f"{par.s_ds:.4f} g", f"F_a {par.f_a:.3f}")
-        k.metrik("S_D1", f"{par.s_d1:.4f} g", f"F_v {par.f_v:.3f}")
-        k.metrik("T_0 / T_s", f"{par.t_0:.3f} / {par.t_s:.3f} s", "")
-        k.metrik("Zona gempa", str(par.zona), "Tabel 5")
+    k.baris_nilai(
+        [
+            ("A_s", f"{par.a_s:.4f} g", f"F_PGA = {par.f_pga:.3f}"),
+            ("S_DS", f"{par.s_ds:.4f} g", f"F_a = {par.f_a:.3f}"),
+            ("S_D1", f"{par.s_d1:.4f} g", f"F_v = {par.f_v:.3f}"),
+            ("T_0", f"{par.t_0:.3f} s", ""),
+            ("T_s", f"{par.t_s:.3f} s", ""),
+            ("Zona gempa", str(par.zona), "Tabel 5"),
+        ]
+    )
     if not (sp.pga and sp.ss and sp.s1):
         ui.label("PGA, Ss, atau S1 masih 0: isi dari peta gempa SNI 2833.").classes(
             "text-warning text-sm"
@@ -295,9 +299,7 @@ def _tabel_rs() -> None:
 @ui.refreshable
 def _eqv() -> None:
     if not SESI.proyek.aktif("EQV"):
-        ui.label("Nyalakan saklar EQV di atas untuk meninjau gempa vertikal.").classes(
-            "text-sm opacity-70"
-        )
+        ui.label("Nyalakan saklar EQV di atas untuk meninjau gempa vertikal.").classes("teks-sub")
         return
     lc = SESI.proyek.load_cases["EQV"]
     pilihan = sni_data.info_beban("EQV")["varian"] or {}
@@ -312,154 +314,182 @@ def _eqv() -> None:
         label="Arah yang ditinjau",
         value=list(lc.varian),
         multiple=True,
-    ).props("outlined dense use-chips").classes("w-full").on_value_change(tulis)
+    ).props("use-chips").classes("w-full").on_value_change(tulis)
+
+
+def _kartu_arah() -> None:
+    p = SESI.proyek
+    g = p.gempa
+    with k.kartu("Arah dan analisis", "explore"):
+        ui.select(LABEL_MODE_GEMPA, label="Mode analisis", value=g.mode_analisis).classes(
+            "w-full"
+        ).on_value_change(k.perbarui("gempa", "mode_analisis"))
+
+        @k.aman
+        def sudut(e: Any) -> None:
+            try:
+                nilai = [float(x) for x in str(e.value).split(",") if x.strip()]
+            except ValueError:
+                return
+            if nilai and nilai != SESI.proyek.gempa.sudut_deg:
+                SESI.perbarui("gempa", sudut_deg=nilai)
+
+        ui.input(
+            "Sudut serang (derajat, pisahkan koma)",
+            value=", ".join(f"{s:g}" for s in g.sudut_deg),
+        ).props("debounce=600").classes("w-full").on_value_change(sudut)
+        with ui.row().classes("w-full items-center gap-3 no-wrap"):
+            ui.label("Rasio ortogonal").classes("text-sm w-32")
+            ui.slider(min=0, max=1, step=0.05, value=g.rasio_ortogonal).props(
+                "label-always"
+            ).classes("flex-1 min-w-0").on_value_change(k.perbarui("gempa", "rasio_ortogonal"))
+        ui.switch("Ekspansi 4 tanda per sumbu dominan", value=g.ekspansi_tanda).on_value_change(
+            k.perbarui("gempa", "ekspansi_tanda")
+        )
+
+
+def _kartu_spektrum() -> None:
+    p = SESI.proyek
+    g = p.gempa
+    with k.kartu("Respons spektra", "show_chart", rujukan="SNI 2833:2016"):
+        sp = g.spektrum
+        ui.switch("Buat respons spektra dan fungsi MIDAS", value=sp.aktif).on_value_change(
+            _ubah_spektrum("aktif")
+        )
+        with ui.row().classes("w-full gap-3 no-wrap"):
+            kelas = {k_: f"{k_} - {v}" for k_, v in sni_data.sni2833()["kelas_situs"].items()}
+            ui.select(kelas, label="Kelas situs", value=sp.kelas_situs).classes(
+                "flex-1 min-w-0"
+            ).on_value_change(_ubah_spektrum("kelas_situs"))
+            ui.input("Nama fungsi", value=sp.nama_fungsi).props("debounce=500").classes(
+                "w-40"
+            ).on_value_change(_ubah_spektrum("nama_fungsi"))
+        with ui.row().classes("w-full gap-3 no-wrap"):
+            for field, label in (("pga", "PGA (g)"), ("ss", "S_s (g)"), ("s1", "S_1 (g)")):
+                isian = (
+                    ui.number(label, value=getattr(sp, field), min=0, step=0.01, format="%.3f")
+                    .props("debounce=500")
+                    .classes("flex-1 min-w-0")
+                    .on_value_change(_ubah_spektrum(field))
+                )
+                k.label_simbol(isian)
+        with ui.expansion("Analisis lanjutan (periode, redaman, ragam)", icon="tune").classes(
+            "w-full"
+        ):
+            with ui.row().classes("w-full gap-3 no-wrap"):
+                for field, label, mn, mx, langkah in (
+                    ("t_maks", "Periode maks (s)", 0.5, 20.0, 0.5),
+                    ("langkah_t", "Langkah (s)", 0.005, 1.0, 0.01),
+                    ("redaman", "Redaman", 0.005, 0.5, 0.005),
+                ):
+                    ui.number(
+                        label,
+                        value=getattr(sp, field),
+                        min=mn,
+                        max=mx,
+                        step=langkah,
+                        format="%.3f",
+                    ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                        _ubah_spektrum(field)
+                    )
+            with ui.row().classes("w-full gap-3 items-center no-wrap"):
+                ui.number(
+                    "Jumlah ragam",
+                    value=sp.jumlah_ragam,
+                    min=1,
+                    max=500,
+                    step=1,
+                    format="%d",
+                ).props("debounce=500").classes("w-40").on_value_change(
+                    _ubah_spektrum("jumlah_ragam", int)
+                ).tooltip("iFREQ pada *EIGEN-CTRL dan panjang daftar ragam *SPLDCASE")
+                ui.switch("Tulis *EIGEN-CTRL", value=sp.tulis_eigen).on_value_change(
+                    _ubah_spektrum("tulis_eigen")
+                )
+
+
+def _kartu_eqv() -> None:
+    with k.kartu(
+        "Gempa vertikal ekivalen (EQV)",
+        "height",
+        rujukan="PBM 13/2025 Ps.5.1.7.1",
+        bantuan=(
+            "Menambah dimensi ekspansi `_VP` / `_VN` pada Ekstrem I. Besaran ±25 % DL dimodelkan "
+            "sendiri di MIDAS sebagai load case EQV_P dan EQV_N; tools hanya menyusun "
+            "kombinasinya. Faktor gempa vertikal tidak dibagi R."
+        ),
+    ):
+        _eqv()
+
+
+def _kartu_konstruksi() -> None:
+    p = SESI.proyek
+    with k.kartu("Gempa saat konstruksi", "construction", rujukan="PBM 13/2025 Ps.5.1.7.2"):
+        ui.switch("Gempa horizontal (EQK_X / EQK_Y)", value=p.aktif("EQK")).on_value_change(
+            _nyalakan("EQK")
+        )
+        ui.switch("Gempa vertikal (EQK_Z)", value=p.aktif("EQKZ")).on_value_change(
+            _nyalakan("EQKZ")
+        )
+
+
+def _kartu_target() -> None:
+    with k.kartu(
+        "Target desain",
+        "my_location",
+        bantuan="Faktor gempa = 1/R. Klik sel untuk mengedit.",
+    ):
+        _tabel_target()
+
+
+def _kartu_nama_rs() -> None:
+    with k.kartu(
+        "Nama load case RS",
+        "label",
+        bantuan="Nama yang dirujuk kombinasi harus sama persis dengan load case RS di MIDAS. "
+        "Klik sel untuk mengganti; kosongkan untuk kembali ke nama bawaan.",
+    ):
+        _tabel_rs()
 
 
 def halaman() -> None:
     k.judul_halaman(
         "Gempa",
-        "Arah gempa, target desain, respons spektra SNI 2833:2016, dan gempa saat konstruksi",
+        "Arah gempa, target desain, respons spektra, dan gempa saat konstruksi",
         "waves",
     )
     p = SESI.proyek
-    g = p.gempa
     with ui.row().classes("items-center gap-6"):
-        ui.switch("Tinjau gempa (EQ)", value=p.aktif("EQ")).on_value_change(_nyalakan("EQ"))
-        ui.switch("Gempa vertikal ekivalen (EQV)", value=p.aktif("EQV")).on_value_change(
-            _nyalakan("EQV")
+        ui.switch("Tinjau gempa (EQ)", value=p.aktif("EQ")).props("dense").on_value_change(
+            _nyalakan("EQ")
         )
+        ui.switch("Gempa vertikal ekivalen (EQV)", value=p.aktif("EQV")).props(
+            "dense"
+        ).on_value_change(_nyalakan("EQV"))
     _ringkasan_arah()
 
-    with ui.row().classes("w-full gap-5 items-start"):
-        with ui.column().classes("flex-1 gap-5 min-w-[480px]"):
-            with k.kartu("Arah dan analisis", "explore"):
-                ui.select(LABEL_MODE_GEMPA, label="Mode analisis", value=g.mode_analisis).props(
-                    "outlined dense"
-                ).classes("w-full").on_value_change(k.perbarui("gempa", "mode_analisis"))
-
-                @k.aman
-                def sudut(e: Any) -> None:
-                    try:
-                        nilai = [float(x) for x in str(e.value).split(",") if x.strip()]
-                    except ValueError:
-                        return
-                    if nilai and nilai != SESI.proyek.gempa.sudut_deg:
-                        SESI.perbarui("gempa", sudut_deg=nilai)
-
-                ui.input(
-                    "Sudut serang (derajat, pisahkan koma)",
-                    value=", ".join(f"{s:g}" for s in g.sudut_deg),
-                ).props("outlined dense debounce=600").classes("w-full").on_value_change(sudut)
-                with ui.row().classes("w-full items-center gap-3 no-wrap"):
-                    ui.label("Rasio ortogonal").classes("text-sm w-32")
-                    ui.slider(min=0, max=1, step=0.05, value=g.rasio_ortogonal).props(
-                        "label-always"
-                    ).classes("flex-1").on_value_change(k.perbarui("gempa", "rasio_ortogonal"))
-                ui.switch(
-                    "Ekspansi 4 tanda per sumbu dominan", value=g.ekspansi_tanda
-                ).on_value_change(k.perbarui("gempa", "ekspansi_tanda"))
-
-            with k.kartu(
-                "Target desain", "my_location", "Faktor gempa = 1/R; klik sel untuk mengedit"
-            ):
-                _tabel_target()
-
-            with k.kartu("Respons spektra SNI 2833:2016", "show_chart"):
-                sp = g.spektrum
-                ui.switch("Buat respons spektra dan fungsi MIDAS", value=sp.aktif).on_value_change(
-                    _ubah_spektrum("aktif")
-                )
-                with ui.row().classes("w-full gap-3 no-wrap"):
-                    kelas = {
-                        k_: f"{k_} - {v}" for k_, v in sni_data.sni2833()["kelas_situs"].items()
-                    }
-                    ui.select(kelas, label="Kelas situs", value=sp.kelas_situs).props(
-                        "outlined dense"
-                    ).classes("flex-1").on_value_change(_ubah_spektrum("kelas_situs"))
-                    ui.input("Nama fungsi", value=sp.nama_fungsi).props(
-                        "outlined dense debounce=500"
-                    ).classes("w-40").on_value_change(_ubah_spektrum("nama_fungsi"))
-                with ui.row().classes("w-full gap-3 no-wrap"):
-                    for field, label in (("pga", "PGA (g)"), ("ss", "S_s (g)"), ("s1", "S_1 (g)")):
-                        ui.number(
-                            label, value=getattr(sp, field), min=0, step=0.01, format="%.3f"
-                        ).props("outlined dense debounce=500").classes("flex-1").on_value_change(
-                            _ubah_spektrum(field)
-                        )
-                with ui.expansion(
-                    "Analisis lanjutan (periode, redaman, ragam)", icon="tune"
-                ).classes("w-full"):
-                    with ui.row().classes("w-full gap-3 no-wrap"):
-                        for field, label, mn, mx, langkah in (
-                            ("t_maks", "Periode maksimum (detik)", 0.5, 20.0, 0.5),
-                            ("langkah_t", "Langkah periode (detik)", 0.005, 1.0, 0.01),
-                            ("redaman", "Rasio redaman", 0.005, 0.5, 0.005),
-                        ):
-                            ui.number(
-                                label,
-                                value=getattr(sp, field),
-                                min=mn,
-                                max=mx,
-                                step=langkah,
-                                format="%.3f",
-                            ).props("outlined dense debounce=500").classes(
-                                "flex-1"
-                            ).on_value_change(_ubah_spektrum(field))
-                    with ui.row().classes("w-full gap-3 items-center no-wrap"):
-                        ui.number(
-                            "Jumlah ragam",
-                            value=sp.jumlah_ragam,
-                            min=1,
-                            max=500,
-                            step=1,
-                            format="%d",
-                        ).props("outlined dense debounce=500").classes("w-40").on_value_change(
-                            _ubah_spektrum("jumlah_ragam", int)
-                        ).tooltip("iFREQ pada *EIGEN-CTRL dan panjang daftar ragam *SPLDCASE")
-                        ui.switch(
-                            "Tulis kontrol eigenvalue (*EIGEN-CTRL, Lanczos)", value=sp.tulis_eigen
-                        ).on_value_change(_ubah_spektrum("tulis_eigen"))
+    with k.tata_letak() as (kiri, kanan):
+        with kiri:
+            _kartu_arah()
+            _kartu_spektrum()
+            _kartu_eqv()
+            _kartu_konstruksi()
+        with kanan:
+            with k.kartu("Spektrum desain", "insights"):
                 _spektrum()
-
-            with k.kartu(
-                "Nama load case RS",
-                "label",
-                "Nama yang dirujuk kombinasi harus sama persis dengan load case RS di MIDAS. "
-                "Klik sel untuk mengganti; kosongkan untuk kembali ke nama bawaan.",
-            ):
-                _tabel_rs()
-
-            with k.kartu(
-                "Gempa vertikal ekivalen (EQV)",
-                "height",
-                "Pedoman 13/P/BM/2025 Ps.5.1.7.1(e): dimensi ekspansi _VP / _VN pada Ekstrem I.",
-            ):
-                _eqv()
-                ui.label(
-                    "Besaran +/-25 % DL dimodelkan sendiri di MIDAS sebagai load case EQV_P dan "
-                    "EQV_N; tools hanya menyusun kombinasinya. Faktor gempa vertikal tidak "
-                    "dibagi R."
-                ).classes("text-sm opacity-70")
-                k.rumus("gempa_vertikal")
-
-            with k.kartu("Gempa saat konstruksi", "construction", "PBM 13/P/BM/2025 Ps.5.1.7.2"):
-                ui.switch(
-                    "Tinjau gempa saat konstruksi (EQK_X / EQK_Y)", value=p.aktif("EQK")
-                ).on_value_change(_nyalakan("EQK"))
-                ui.switch(
-                    "Gempa vertikal saat konstruksi (EQK_Z)", value=p.aktif("EQKZ")
-                ).on_value_change(_nyalakan("EQKZ"))
-
-        with ui.column().classes("w-[440px] gap-5"), k.kartu("Dasar perhitungan", "school"):
-            for kunci in (
-                "gaya_gempa",
-                "spektrum_parameter",
-                "csm",
-                "gempa_ortogonal",
-                "gempa_konstruksi",
-            ):
-                k.rumus(kunci)
-                ui.separator()
+            _kartu_nama_rs()
+    _kartu_target()
+    k.panel_rumus(
+        (
+            "gaya_gempa",
+            "spektrum_parameter",
+            "csm",
+            "gempa_ortogonal",
+            "gempa_vertikal",
+            "gempa_konstruksi",
+        ),
+        "SNI 2833:2016, PBM 13/P/BM/2025",
+    )
 
     SESI.dengar(_ringkasan_arah.refresh)
     SESI.dengar(_spektrum.refresh)

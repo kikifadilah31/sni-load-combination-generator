@@ -66,7 +66,7 @@ def _tombol() -> None:
             on_click=lambda: shell.aksi_generate(_st()["pdf"]),
         ).props(f"unelevated no-caps size=lg color=primary {'loading' if sibuk else ''}").classes(
             "rounded-xl px-6"
-        ).mark("jalankan-generate")
+        ).tooltip("Ctrl+G").mark("jalankan-generate")
         if SESI.paket is not None:
             if SESI.paket_sesuai:
                 k.chip_status("lengkap", f"hasil terakhir cocok ({SESI.paket.hash8})")
@@ -80,7 +80,7 @@ def halaman() -> None:
     )
     opsi = SESI.proyek.opsi_kombinasi
     with k.kartu("Jalankan", "play_circle"):
-        with ui.row().classes("items-center gap-6"):
+        with ui.grid(columns="repeat(auto-fit, minmax(300px, 1fr))").classes("w-full gap-1"):
             matriks = ui.switch(
                 "Lampiran matriks faktor di PDF", value=opsi.sertakan_matriks_pdf
             ).on_value_change(k.perbarui("opsi_kombinasi", "sertakan_matriks_pdf"))
@@ -110,8 +110,6 @@ def halaman() -> None:
             ui.switch("Tulis *VERSION dan *UNIT", value=opsi.tulis_version_unit).on_value_change(
                 k.perbarui("opsi_kombinasi", "tulis_version_unit")
             ).tooltip("Header versi dan satuan (kN, m) di awal setiap MCT")
-        with ui.row().classes("items-center gap-6"):
-            ui.label("Pintasan: Ctrl+G").classes("text-xs opacity-60")
         _tombol()
     with k.kartu("Perkiraan jumlah kombinasi per kombinasi dasar", "bar_chart"):
         _estimasi()

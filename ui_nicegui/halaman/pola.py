@@ -65,7 +65,7 @@ def _kustom() -> None:
                 _hasil.refresh()
 
         ui.textarea("atau tempel daftar biner (satu pola per baris, mis. 101)").props(
-            "outlined dense autogrow debounce=800"
+            "autogrow debounce=800"
         ).classes("w-full").on_value_change(tempel)
 
 
@@ -78,14 +78,17 @@ def _hasil() -> None:
     except ValueError as exc:
         ui.label(str(exc)).classes("text-negative")
         return
-    with ui.row().classes("w-full gap-3"):
-        k.metrik("Jumlah pola", str(len(daftar)), f"mode {p.pola.mode}", "grid_view")
-        k.metrik("Pola penuh", str(len(pola_penuh(n))), f"2^{n} - 1", "apps")
-        k.metrik("Pola tereduksi", str(len(pola_tereduksi(n))), "", "filter_list")
     with k.kartu("Pola terpilih", "view_module"), ui.column().classes("w-full gap-2"):
+        k.baris_nilai(
+            [
+                ("Dipakai", str(len(daftar)), f"mode {p.pola.mode}"),
+                ("Penuh", str(len(pola_penuh(n))), f"2^{n} - 1 kombinasi bentang terbeban"),
+                ("Tereduksi", str(len(pola_tereduksi(n))), "pola papan catur yang menentukan"),
+            ]
+        )
         for h in hitung_proyek(p, daftar):
             with ui.row().classes("items-center gap-3 no-wrap"):
-                ui.label(f"L{h.indeks}").classes("w-8 text-xs opacity-60")
+                ui.label(f"L{h.indeks}").classes("w-8 teks-bantu")
                 with ui.row().classes("gap-1 no-wrap"):
                     for b, nyala in enumerate(h.pola, start=1):
                         ui.label(f"B{b}").classes(
@@ -93,13 +96,13 @@ def _hasil() -> None:
                             + ("bg-primary text-white" if nyala == "1" else "bg-grey-5/30")
                         )
                 ui.label(f"L = {h.l_terbeban_m:g} m").classes("text-xs w-24")
-                ui.label(f"q = {h.q_kpa:.4f} kPa").classes("text-xs opacity-70")
+                ui.label(f"q = {h.q_kpa:.4f} kPa").classes("teks-bantu")
     rekap = estimasi_jumlah(p)
     total, ambang = rekap["TOTAL"], p.opsi_kombinasi.ambang_peringatan
     with k.kartu(
         "Estimasi jumlah kombinasi",
         "bar_chart",
-        "Hasil kali dimensi yang aktif pada tiap kombinasi dasar, sebelum generate (F-4.5)",
+        bantuan="Hasil kali dimensi yang aktif pada tiap kombinasi dasar, sebelum generate.",
     ):
         if total > ambang:
             ui.label(
@@ -118,12 +121,6 @@ def _hasil() -> None:
 
 def halaman() -> None:
     k.judul_halaman("Pola Pembebanan", "Skenario bentang terbeban untuk beban hidup", "grid_view")
-    n = SESI.proyek.geometri.n_bentang
-    ui.label(
-        f"Untuk {n} bentang, pola penuh berisi 2^{n} - 1 = {2**n - 1} kombinasi biner bentang "
-        "terbeban. Bentang 1 adalah bit paling kiri. Pola diterapkan seragam ke TD, TT, TB, TR, "
-        "dan TP sehingga satu indeks pola = satu skenario lalu lintas yang konsisten (F-4.6)."
-    ).classes("text-sm opacity-70")
 
     @k.aman
     def mode(e: Any) -> None:
@@ -136,9 +133,21 @@ def halaman() -> None:
             SESI.perbarui("pola", mode=e.value)
         _kustom.refresh()
 
-    ui.select(LABEL_MODE_POLA, label="Mode pemilihan pola", value=SESI.proyek.pola.mode).props(
-        "outlined dense"
-    ).classes("w-96").mark("mode-pola").on_value_change(mode)
-    _kustom()
-    _hasil()
+    with k.tata_letak() as (kiri, kanan):
+        with kiri:
+            with k.kartu(
+                "Pemilihan pola",
+                "rule",
+                bantuan=(
+                    "Pola penuh berisi semua kombinasi bentang terbeban (2^n − 1 untuk n bentang); "
+                    "bentang 1 adalah bit paling kiri. Pola diterapkan seragam ke TD, TT, TB, TR, "
+                    "dan TP, jadi satu indeks pola = satu skenario lalu lintas."
+                ),
+            ):
+                ui.select(LABEL_MODE_POLA, label="Mode", value=SESI.proyek.pola.mode).classes(
+                    "w-full"
+                ).mark("mode-pola").on_value_change(mode)
+            _kustom()
+        with kanan:
+            _hasil()
     SESI.dengar(_hasil.refresh)
