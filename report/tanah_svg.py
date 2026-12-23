@@ -97,6 +97,11 @@ def angka(x: float, desimal: int = 1) -> str:
     return f"{x:.{desimal}f}".replace(".", ",")
 
 
+def angka_sudut(x: float) -> str:
+    """Sudut bulat tanpa desimal; selain itu satu desimal (32,5 bukan 32)."""
+    return angka(x, 0 if abs(x - round(x)) < 0.05 else 1)
+
+
 def angka_gamma(x: float) -> str:
     """Berat jenis: satu desimal, atau dua bila perlu (geofoam 0,25)."""
     return angka(x, 1 if abs(round(x, 1) - x) < 1e-9 else 2)
@@ -403,7 +408,7 @@ def _label_geofoam(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
     k.teks(
         x0 + r + 6,
         y0 - 7,
-        f"θ galian = {angka(sudut, 0)}° ({miring})",
+        f"θ galian = {angka_sudut(sudut)}° ({miring})",
         pal.teks,
         11,
         latar=pal.tanah,
@@ -511,7 +516,7 @@ def svg_geometri(t: TekananTanah, pal: Palet = TERANG) -> str:
         k.x(u.x_kanan) - 4,
         k.y(u.y_permukaan_kanan) - (24 if geofoam else 8),
         ("tanah asli: " if geofoam else "")
-        + f"γ = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {angka(t.phi_deg, 0)}°",
+        + f"γ = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {angka_sudut(t.phi_deg)}°",
         pal.teks,
         11,
         "end",
@@ -564,7 +569,7 @@ def _sudut(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
     r = 34.0
     k.garis(xb, yb, xb + r + 14, yb, pal.redup, stroke_dasharray="2 3")
     _busur(k, xb, yb, r, 0.0, t.beta_deg, pal.teks)
-    k.teks(xb + r + 6, yb + 15, f"β = {angka(t.beta_deg, 0)}°", pal.teks)
+    k.teks(xb + r + 6, yb + 15, f"β = {angka_sudut(t.beta_deg)}°", pal.teks)
 
     # theta di kaki muka belakang: dari horizontal sisi urukan ke muka belakang.
     x0, y0 = k.x(u.x_belakang), k.y(t.tebal_telapak_m)
@@ -574,7 +579,7 @@ def _sudut(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
     k.teks(
         x0 + 30 * math.cos(tengah) + 4,
         y0 - 30 * math.sin(tengah) + 4,
-        f"θ = {angka(t.theta_deg, 0)}°",
+        f"θ = {angka_sudut(t.theta_deg)}°",
         pal.teks,
     )
 
@@ -604,7 +609,7 @@ def _sudut(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
     k.teks(
         qx + 64 * math.cos(tengah) + 2,
         qy - 64 * math.sin(tengah) + (14 if t.delta_deg < 8 else 4),
-        f"δ = {angka(t.delta_deg, 0)}°",
+        f"δ = {angka_sudut(t.delta_deg)}°",
         pal.teks,
     )
 
@@ -683,7 +688,7 @@ def svg_beban(
     if lateral and (
         lateral.varian == "AE" or (lateral.varian == "A" and t.metode_lateral == "koefisien")
     ):
-        judul += f"  ·  arah P: {angka(sudut_resultan(t), 0)}° di bawah horizontal"
+        judul += f"  ·  arah P: {angka_sudut(sudut_resultan(t))}° di bawah horizontal"
     k.teks(10, 18, judul, pal.redup, 11)
 
     label_resultan: list[tuple[float, str, str, float, float]] = []
@@ -815,10 +820,12 @@ def svg_beban(
             pal.teks,
             11,
         )
+        teks_k = f"{lateral.simbol_k} = {angka(lateral.k, 3)}"
         k.teks(
-            k.x(u.x_depan),
+            # Rata kanan ke muka depan, tetapi tidak keluar dari tepi kiri gambar.
+            max(k.x(u.x_depan), 4 + 6.5 * len(teks_k)),
             k.y(t.tinggi_m) - 8,
-            f"{lateral.simbol_k} = {angka(lateral.k, 3)}",
+            teks_k,
             pal.teks,
             11,
             "end",

@@ -709,6 +709,22 @@ perkerasan, garis galian beserta kemiringannya (V : H), dan arah P_A.
 - **Tidak dihitung:** gaya angkat air pada geofoam, tegangan izin blok EPS, dan stabilitas
   lereng galian.
 
+### Lembar hitung (calculation sheet)
+
+**Unduh Typst** dan **Unduh PDF** di atas halaman Tekanan Tanah menghasilkan lembar hitung
+dengan tata letak kft-calc: kop, kolom catatan di kanan, lalu setiap langkah berupa rumus,
+substitusi angka, dan hasil beserta rujukan pasalnya. Tidak perlu Generate, dan semua varian
+yang tampil di halaman ikut dihitung.
+
+- **Kop:** Client = Klien, Project = Nama proyek, Project No = Nomor dokumen, Job = Pekerjaan,
+  Version = Revisi, Engineer = Penyusun, Checked By = Pemeriksa, Reviewer = Peninjau. Semuanya
+  diisi di halaman Proyek (Klien, Pekerjaan, dan Peninjau baru di skema 1.23).
+- **Kolom kanan:** OK / NOT OK untuk batas berlakunya rumus, mis. β <= φ'. Lembar ini
+  menghitung beban, bukan kapasitas, jadi tidak ada pemeriksaan kekuatan.
+- **Berkas `.typ`** berdiri sendiri: templat dan gambar sudah di dalamnya, sehingga dapat
+  diedit lalu dikompilasi dengan `typst compile`. Untuk logo, isi `logo:` dengan nama berkas
+  gambar di folder yang sama.
+
 ### Tekanan tanah aktif gempa (EAE)
 
 Saklar **Tekanan tanah akibat gempa** di halaman Tekanan Tanah menyalakan load

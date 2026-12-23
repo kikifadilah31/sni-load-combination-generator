@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.22"
-TOOL_VERSION = "2.8.0"
+SCHEMA_VERSION = "1.23"
+TOOL_VERSION = "2.9.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -67,6 +67,10 @@ class Meta(Basis):
     revisi: str = "A"
     penyusun: str = ""
     pemeriksa: str = ""
+    #: Isian kop lembar hitung (Client, Job, Reviewer).
+    klien: str = ""
+    pekerjaan: str = ""
+    peninjau: str = ""
     tanggal: date = Field(default_factory=date.today)
     catatan: str = ""
 

@@ -62,6 +62,17 @@ def halaman() -> None:
                 ui.input("Pemeriksa", value=m.pemeriksa).props("debounce=400").classes(
                     "flex-1"
                 ).on_value_change(k.perbarui("meta", "pemeriksa"))
+            with ui.row().classes("w-full gap-2 no-wrap"):
+                for label, kolom in (
+                    ("Peninjau", "peninjau"),
+                    ("Klien", "klien"),
+                    ("Pekerjaan", "pekerjaan"),
+                ):
+                    ui.input(label, value=getattr(m, kolom)).props("debounce=400").classes(
+                        "flex-1"
+                    ).on_value_change(k.perbarui("meta", kolom)).tooltip(
+                        "Tampil di kop lembar hitung Tekanan Tanah"
+                    ).mark(f"proyek-{kolom}")
 
             def tanggal(e: object) -> None:
                 nilai = getattr(e, "value", None)
