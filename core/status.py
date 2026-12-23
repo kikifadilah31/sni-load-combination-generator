@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Literal
 
 from core.combos import daftar_pola_proyek, estimasi_jumlah
+from core.mode import mode_hitung, proyek_efektif
+from core.model_midas import status_model
 
 if TYPE_CHECKING:
     from core.models import Proyek
@@ -20,6 +22,7 @@ KodeStatus = Literal["lengkap", "perhatian", "kosong", "error"]
 LANGKAH = (
     "Proyek",
     "Geometri & Material",
+    "Model MIDAS",
     "Load Case",
     "Pola Pembebanan",
     "Faktor Beban",
@@ -37,19 +40,9 @@ def paket_sesuai(proyek: Proyek, paket: Paket | None) -> bool:
     return paket is not None and paket.hash8 == proyek.hash8
 
 
-def _status_lalu_lintas(p: Proyek) -> tuple[KodeStatus, str]:
-    """Status mode MIDAS: elemen sasaran beban sudah diketahui atau belum."""
-    tabel, manual = p.beban_td.elemen_model, p.beban_td.elemen.nilai
-    if tabel:
-        return "lengkap", f"{len(tabel)} elemen dari tabel model"
-    if manual:
-        return "lengkap", f"{p.beban_td.target}, {len(manual)} target manual"
-    return "perhatian", "tabel elemen belum diimpor"
-
-
 def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tuple[KodeStatus, str]]:
     """Status tiap langkah: ``{langkah: (kode, keterangan singkat)}``."""
-    p = proyek
+    p = proyek_efektif(proyek)
     s: dict[str, tuple[KodeStatus, str]] = {}
 
     bernama = p.meta.nama_proyek and p.meta.nama_proyek != "Proyek Tanpa Nama"
@@ -85,10 +78,16 @@ def status_langkah(proyek: Proyek, paket: Paket | None = None) -> dict[str, tupl
     else:
         s["Gempa"] = ("kosong", "gempa nonaktif")
 
-    if p.beban_td.mode == "hitung":
-        s["Beban Lalu Lintas"] = ("lengkap", "hitung beban saja")
+    # Pada mode hitung halaman Model MIDAS tidak tampil, dan beban lalu lintas selalu dihitung.
+    s["Model MIDAS"] = ("kosong", "tidak dipakai") if mode_hitung(p) else status_model(p)
+
+    if mode_hitung(p) or p.aktif("TD"):
+        pola_siap = s["Pola Pembebanan"][0] == "lengkap"
+        s["Beban Lalu Lintas"] = (
+            ("lengkap", s["Pola Pembebanan"][1]) if pola_siap else ("perhatian", "pola belum siap")
+        )
     else:
-        s["Beban Lalu Lintas"] = _status_lalu_lintas(p)
+        s["Beban Lalu Lintas"] = ("kosong", "beban lajur D nonaktif")
 
     if p.aktif("EWS") or p.aktif("EWL"):
         if (

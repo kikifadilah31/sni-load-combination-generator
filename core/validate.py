@@ -27,9 +27,10 @@ from core.loads.angin import (
     varian_angin,
 )
 from core.loads.elemen import TOLERANSI_PANJANG, id_duplikat, selisih_panjang
-from core.loads.lalu_lintas import proyek_hitung
 from core.loads.lane_d import elemen_proyek, jumlah_lajur, rentang_sta_bentang
 from core.mct.formatting import bersihkan_deskripsi
+from core.mode import mode_hitung
+from core.model_midas import nomor_manual
 from core.models import Proyek
 from core.naming import sanitasi_nama
 
@@ -82,6 +83,8 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
     reg = hasil.registry
     t: list[Temuan] = []
     maks = sni_data.panjang_nama_maks()
+    # Aturan yang hanya menyangkut MCT dan model MIDAS tidak berlaku pada mode hitung.
+    hitung_saja = mode_hitung(proyek)
 
     # -- V-01: nama load case ------------------------------------------------
     terlihat: set[str] = set()
@@ -89,6 +92,8 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
         if lc.nama in terlihat:
             t.append(Temuan("V-01", "error", f"Nama load case duplikat: {lc.nama}", lc.nama))
         terlihat.add(lc.nama)
+        if hitung_saja:
+            continue
         if not _NAMA_LEGAL.match(lc.nama):
             t.append(
                 Temuan(
@@ -326,7 +331,6 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
     # Berbeda dari deskripsi, nama elemen dan group ditulis apa adanya ke MCT
     # karena harus cocok persis dengan model MIDAS. Tools tidak boleh
     # membersihkannya diam-diam; yang bermasalah hanya diperingatkan.
-    hitung_saja = proyek.beban_td.mode == "hitung"
     for nilai in [] if hitung_saja else proyek.beban_td.elemen.nilai:
         salah = sorted({c for c in nilai if c in _KARAKTER_MERUSAK_MCT})
         if salah:
@@ -415,9 +419,13 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
     # -- V-21: deskripsi melebihi batas panjang DESC MIDAS --------------------
     maks = sni_data.panjang_deskripsi_maks()
     deskripsi_semua = (
-        [(lc.nama, lc.deskripsi) for lc in reg.load_cases]
-        + [(c.nama, c.deskripsi) for c in reg.perantara]
-        + [(k.nama, k.deskripsi) for k in hasil.kombinasi]
+        []
+        if hitung_saja
+        else (
+            [(lc.nama, lc.deskripsi) for lc in reg.load_cases]
+            + [(c.nama, c.deskripsi) for c in reg.perantara]
+            + [(k.nama, k.deskripsi) for k in hasil.kombinasi]
+        )
     )
     terlalu_panjang: dict[str, str] = {}
     for nama_elemen, teks in deskripsi_semua:
@@ -436,11 +444,10 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
         )
 
     # -- V-22 … V-24: tabel panjang elemen model ----------------------------
-    # Tabel elemen juga dipakai beban angin, jadi nomor ganda tetap diperiksa
-    # pada mode hitung selama ada beban angin yang ditulis per elemen.
+    # Tabel elemen juga dipakai beban angin, jadi nomor ganda diperiksa selama ada
+    # beban yang ditulis per elemen.
     td = proyek.beban_td
-    angin = any(proyek.aktif(kode) for kode in ("EWS", "EWL", "EWK"))
-    if (proyek.aktif("TD") and not hitung_saja) or (hitung_saja and angin):
+    if any(proyek.aktif(kode) for kode in ("TD", "EWS", "EWL", "EWK")):
         duplikat = id_duplikat(td.elemen_model)
         if duplikat:
             t.append(
@@ -492,12 +499,13 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                         "beban_td.elemen_model",
                     )
                 )
-        elif td.target == "beamload" and not td.elemen.nilai:
+        elif td.target == "beamload" and not nomor_manual(proyek):
             t.append(
                 Temuan(
                     "V-24",
                     "warning",
-                    "Tabel panjang elemen belum diimpor dan daftar elemen manual kosong. "
+                    "Tabel panjang elemen belum diimpor dan daftar nomor elemen manual kosong "
+                    "(halaman Model MIDAS). "
                     "Berkas beban memuat penanda <ISI_DAFTAR_ELEMEN> yang harus diganti "
                     "manual sebelum impor.",
                     "beban_td.elemen_model",
@@ -509,8 +517,8 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                     "V-24",
                     "info",
                     "Tabel panjang elemen belum diimpor, sehingga seluruh pola memakai "
-                    "daftar elemen yang sama dan BGT jatuh di setiap elemen. Impor CSV "
-                    "panjang elemen agar tiap pola membebani bentangnya sendiri.",
+                    "daftar elemen yang sama dan BGT jatuh di setiap elemen. Impor tabel "
+                    "elemen di halaman Model MIDAS agar tiap pola membebani bentangnya sendiri.",
                     "beban_td.elemen_model",
                 )
             )
@@ -546,7 +554,7 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
             t.append(Temuan("V-27", "error", pesan, "alinemen.segmen"))
         for pesan in periksa_urutan(alin.segmen):
             t.append(Temuan("V-28", "warning", pesan, "alinemen.segmen"))
-        rentang = rentang_sta_bentang(proyek_hitung(proyek) if hitung_saja else proyek)
+        rentang = rentang_sta_bentang(proyek)
         if rentang:
             for sta_a, sta_b in bagian_tak_tercakup(alin, rentang[0][0], rentang[-1][1]):
                 t.append(
@@ -582,15 +590,15 @@ def validasi(hasil: Hasil) -> LaporanValidasi:
                 )
             )
 
-    # -- V-49: beban lalu lintas hanya dihitung -------------------------------
+    # -- V-49: proyek hanya menghitung beban ----------------------------------
     if hitung_saja:
         t.append(
             Temuan(
                 "V-49",
                 "info",
-                "Beban lalu lintas memakai mode hitung beban saja: 02_beban_TD.mct tidak ditulis, "
-                "sehingga load case TD, TB, dan TR di MIDAS belum berisi beban.",
-                "beban_td.mode",
+                "Proyek memakai mode hitung beban saja: besaran beban dan kombinasi ditulis ke "
+                "CSV dan PDF, tanpa berkas MCT. Ganti modenya di halaman Proyek bila perlu MCT.",
+                "mode",
             )
         )
 
@@ -629,12 +637,12 @@ def _periksa_spektrum(proyek: Proyek) -> list[Temuan]:
             Temuan(
                 "V-38",
                 "warning",
-                "PGA, Ss, atau S1 masih 0: fungsi spektrum yang ditulis tidak memberi gaya "
+                "PGA, Ss, atau S1 masih 0: spektrum desain tidak memberi gaya "
                 "gempa. Isi dari peta gempa SNI 2833 Gambar 1 - 3.",
                 "gempa.spektrum",
             )
         )
-    if not kasus_rs(proyek):
+    if not mode_hitung(proyek) and not kasus_rs(proyek):
         t.append(
             Temuan(
                 "V-39",
@@ -739,15 +747,18 @@ def _periksa_angin(proyek: Proyek) -> list[Temuan]:
     ba = proyek.beban_angin
     ews, ewl = proyek.aktif("EWS"), proyek.aktif("EWL")
     elemen = elemen_proyek(proyek)
+    hitung_saja = mode_hitung(proyek)
     if proyek.aktif("EWK") and not ews_dapat_ditulis(proyek, elemen, konstruksi=True):
         t.append(
             Temuan(
                 "V-40",
                 "warning",
-                "Angin saat konstruksi (EWK) aktif tetapi tinggi bidang angin tidak tersedia: "
-                "impor MCT model (halaman Beban Lalu Lintas) dengan sumber tinggi dari "
-                "penampang, atau isi H "
-                "manual. Load case EWK tidak berisi beban.",
+                "Angin saat konstruksi (EWK) aktif tetapi tinggi bidang angin belum diisi, "
+                "sehingga bebannya tidak dihitung. Isi H di halaman Beban Angin."
+                if hitung_saja
+                else "Angin saat konstruksi (EWK) aktif tetapi tinggi bidang angin tidak "
+                "tersedia: impor MCT model (halaman Model MIDAS) dengan sumber tinggi dari "
+                "penampang, atau isi H manual. Load case EWK tidak berisi beban.",
                 "beban_angin.tinggi_konstruksi_m",
             )
         )
@@ -763,9 +774,8 @@ def _periksa_angin(proyek: Proyek) -> list[Temuan]:
                 "warning",
                 f"Angin saat konstruksi (EWK) memakai H manual {ba.tinggi_m:g} m yang sama dengan "
                 "EWS. H itu umumnya sudah termasuk barrier, padahal saat konstruksi yang terkena "
-                "angin hanya box. Isi 'H manual saat konstruksi' (tinggi box) di halaman "
-                "Beban Angin, atau "
-                "pakai tinggi dari penampang MCT model.",
+                "angin hanya box. Isi H saat konstruksi (tinggi box) di halaman Beban Angin"
+                + ("." if hitung_saja else ", atau pakai tinggi dari penampang MCT model."),
                 "beban_angin.tinggi_konstruksi_m",
             )
         )
@@ -780,7 +790,7 @@ def _periksa_angin(proyek: Proyek) -> list[Temuan]:
                 "warning",
                 (
                     "Tinggi bidang angin tidak tersedia: tabel elemen tidak memuat tinggi "
-                    "penampang (impor MCT model di halaman Beban Lalu Lintas) dan H manual "
+                    "penampang (impor MCT model di halaman Model MIDAS) dan H manual "
                     "kosong, sehingga "
                     "load case EWS tidak berisi beban."
                     if penampang

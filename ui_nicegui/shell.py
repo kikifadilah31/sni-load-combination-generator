@@ -10,7 +10,7 @@ from typing import Any
 
 from nicegui import app, run, ui
 
-from core.label import TEKS
+from core.label import LABEL_MODE_PROYEK, TEKS
 from core.status import KodeStatus
 from ui_nicegui import komponen as k
 from ui_nicegui import tema
@@ -26,11 +26,14 @@ class Halaman:
     langkah: str
     #: Kelompok di panel navigasi.
     grup: str
+    #: Hanya tampil pada mode "Hitung beban + MIDAS".
+    hanya_midas: bool = False
 
 
 HALAMAN = (
     Halaman("/", "Proyek", "folder_open", "Proyek", "Data proyek"),
     Halaman("/geometri", "Geometri & Material", "straighten", "Geometri & Material", "Data proyek"),
+    Halaman("/model", "Model MIDAS", "hub", "Model MIDAS", "Data proyek", hanya_midas=True),
     Halaman("/loadcase", "Load Case", "layers", "Load Case", "Data proyek"),
     Halaman("/lalu-lintas", "Beban Lalu Lintas", "local_shipping", "Beban Lalu Lintas", "Beban"),
     Halaman("/tekanan-tanah", "Tekanan Tanah", "landscape", "Tekanan Tanah", "Beban"),
@@ -42,6 +45,12 @@ HALAMAN = (
     Halaman("/output", "Output", "inventory_2", "Output", "Keluaran"),
     Halaman("/referensi", "Referensi", "menu_book", "", "Bantuan"),
 )
+
+
+def halaman_tampil() -> list[Halaman]:
+    """Halaman yang berlaku pada mode proyek saat ini."""
+    return [h for h in HALAMAN if not (h.hanya_midas and SESI.hanya_hitung)]
+
 
 #: Mode jendela native (diisi app.main); menentukan dialog berkas OS vs unggah/unduh.
 MODE = {"native": False}
@@ -246,6 +255,10 @@ def _nama_berkas() -> str:
     return f"{dasar or 'proyek'}.sniproj.json"
 
 
+def teks_generate() -> str:
+    return "Generate kombinasi dan laporan" if SESI.hanya_hitung else "Generate kombinasi dan MCT"
+
+
 async def aksi_generate(sertakan_pdf: bool = True) -> None:
     if SESI.sedang_generate:
         return
@@ -258,7 +271,9 @@ async def aksi_generate(sertakan_pdf: bool = True) -> None:
 async def _generate(sertakan_pdf: bool) -> None:
     SESI.sedang_generate = True
     SESI.umumkan()
-    notif = ui.notification("Menyusun kombinasi dan berkas MCT ...", spinner=True, timeout=None)
+    notif = ui.notification(
+        "Menyusun kombinasi dan berkas keluaran ...", spinner=True, timeout=None
+    )
     try:
         paket = await run.io_bound(SESI.generate, sertakan_pdf)
     except Exception as exc:
@@ -299,6 +314,13 @@ def info_proyek() -> None:
         )
         if berkas is not None:
             nama.tooltip(f"Berkas: {berkas}")
+        (
+            ui.button(LABEL_MODE_PROYEK[SESI.proyek.mode], on_click=_ke("/"))
+            .props("flat dense no-caps color=white size=sm")
+            .classes("bg-white/10 rounded-lg px-2 shrink-0 max-lg:hidden")
+            .tooltip("Mode proyek; ganti di halaman Proyek")
+            .mark("chip-mode")
+        )
         if SESI.ada_perubahan:
             ui.badge("belum disimpan", color="amber-3", text_color="grey-10").props(
                 "rounded"
@@ -309,7 +331,7 @@ def info_proyek() -> None:
 def navigasi() -> None:
     status = SESI.status()
     with ui.list().classes("w-full pb-2"):
-        for grup, isi in groupby(HALAMAN, key=lambda h: h.grup):
+        for grup, isi in groupby(halaman_tampil(), key=lambda h: h.grup):
             ui.label(grup).classes("nav-grup")
             for h in isi:
                 _item_navigasi(h, status.get(h.langkah))
@@ -343,7 +365,7 @@ def ringkasan_status() -> None:
     status = SESI.status()
     perlu = [
         (h, *status[h.langkah])
-        for h in HALAMAN
+        for h in halaman_tampil()
         if h.langkah and status[h.langkah][0] in ("perhatian", "error")
     ]
     if not perlu:
@@ -389,14 +411,14 @@ def _lalu_tutup(
 
 def _perintah() -> list[tuple[str, str, Callable[[], Awaitable[None] | None]]]:
     daftar: list[tuple[str, str, Callable[[], Awaitable[None] | None]]] = [
-        (f"Buka halaman {h.judul}", h.ikon, _ke(h.rute)) for h in HALAMAN
+        (f"Buka halaman {h.judul}", h.ikon, _ke(h.rute)) for h in halaman_tampil()
     ]
     daftar += [
         ("Proyek baru", "note_add", aksi_baru),
         ("Buka proyek...", "file_open", aksi_buka),
         ("Simpan proyek", "save", aksi_simpan),
         ("Simpan proyek sebagai...", "save_as", lambda: aksi_simpan(True)),
-        ("Generate kombinasi dan MCT", "bolt", aksi_generate),
+        (teks_generate(), "bolt", aksi_generate),
         ("Ganti tema terang / gelap", "contrast", ganti_tema),
     ]
     return daftar
@@ -440,6 +462,14 @@ def palet_perintah() -> ui.dialog:
         cari.on_value_change(hasil.refresh)
         cari.on("keydown.enter", enter)
         hasil()
+
+    def bersihkan(e: Any) -> None:
+        # Daftar perintah mengikuti mode proyek, dan pencarian lama tidak dibawa.
+        if e.value:
+            cari.set_value("")
+            hasil.refresh()
+
+    d.on_value_change(bersihkan)
     return d
 
 
@@ -476,6 +506,10 @@ def kerangka(rute: dict[str, Callable[[], None]]) -> None:
     app.storage.client["tema"] = ui.dark_mode(gelap())
     ui.query("body").classes("latar")
     palet = palet_perintah()
+    # Rute awal dari alamat, supaya sorotan navigasi benar sejak pertama digambar.
+    alamat = ui.context.client.sub_pages_router.current_path.split("?")[0].split("#")[0]
+    if alamat in rute:
+        _navigasi()["rute"] = alamat
 
     with ui.left_drawer(bordered=True).classes("latar p-0 gap-0").props("width=270") as laci:
         navigasi()

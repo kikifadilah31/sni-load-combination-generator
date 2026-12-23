@@ -404,8 +404,7 @@ def tulis_beban_td(
         baris += [
             "; PERHATIAN: tabel panjang elemen belum diimpor, sehingga tools tidak",
             "; tahu elemen mana milik bentang mana. Seluruh pola memakai daftar yang",
-            "; sama. Impor CSV panjang elemen di halaman Beban Lalu Lintas agar tiap pola "
-            "membebani",
+            "; sama. Impor tabel elemen di halaman Model MIDAS agar tiap pola membebani",
             "; bentangnya sendiri.",
         ]
     baris.append("")
@@ -739,7 +738,7 @@ def tulis_beban_angin(
     if not elemen:
         baris += [
             "; PERHATIAN: tabel panjang elemen belum diimpor. Beban ditulis ke daftar",
-            "; elemen manual; impor CSV panjang elemen di halaman Beban Lalu Lintas agar seluruh",
+            "; elemen manual; impor tabel elemen di halaman Model MIDAS agar seluruh",
             "; elemen jembatan dibebani.",
         ]
     baris.append("")
@@ -986,7 +985,7 @@ def tulis_semua(
 ) -> list[Berkas]:
     """Seluruh berkas MCT untuk satu proyek (F-8.1)."""
     berkas = [tulis_loadcase(proyek, hasil.registry, waktu)]
-    if hasil_pola and proyek.beban_td.mode == "midas":
+    if hasil_pola:
         berkas.append(tulis_beban_td(proyek, hasil_pola, hasil.registry, waktu))
     berkas.append(tulis_loadcomb(proyek, hasil, waktu))
     angin = tulis_beban_angin(proyek, hasil.registry, waktu)

@@ -76,10 +76,11 @@
 #teori[
   Beban dikelompokkan menjadi beban permanen (MS, MA, TA, PL, PR, SH) dan beban
   transien (lalu lintas, angin, gempa, temperatur, dan lainnya) sesuai SNI 1725
-  Ps.4. Setiap tipe beban yang diaktifkan menjadi satu atau beberapa load case di
-  MIDAS; beban hidup dipecah per pola papan catur, beban bervarian (TA, EUN, TG,
+  Ps.4. Setiap tipe beban yang diaktifkan menjadi satu atau beberapa load case#if not d.hanya_hitung [ di
+  MIDAS]; beban hidup dipecah per pola papan catur, beban bervarian (TA, EUN, TG,
   angin, gempa) per varian.
 
+  #if d.hanya_hitung [Mode prategang: #d.load_case.mode_prategang.] else [
   Enam beban permanen (MS, MA, PL, PR, PR#sub[SEC], SH) selalu dibungkus _combo
   perantara_ `C_<nama>` agar keputusan sumber - load case statik atau hasil
   _construction stage_ - cukup diubah di satu tempat. Mode prategang:
@@ -92,8 +93,9 @@
     (sekunder).
   ]
   Beban bersumber construction stage: #d.load_case.sumber_cs.
+  ]
 ]
-#tabel(d.load_case.load_case, ukuran: 7.5pt, kolom: (auto, auto, auto, auto, 1fr, auto))
+#tabel(d.load_case.load_case, ukuran: 7.5pt, kolom: if d.hanya_hitung { (auto, auto, 1fr, auto) } else { (auto, auto, auto, auto, 1fr, auto) })
 
 #if d.load_case.perantara != none [
   == Combo perantara (struktur dua tingkat)
@@ -293,7 +295,7 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
   #teori[
     Beban gempa horizontal adalah koefisien respons elastik dikali berat struktur
     ekivalen dan dibagi faktor modifikasi respons $R$ (SNI 2833:2016 Ps.5.1,
-    @eq-gaya_gempa). Pada analisis response spectrum di MIDAS, $1 slash R$
+    @eq-gaya_gempa). #if d.hanya_hitung [Nilai $1 slash R$] else [Pada analisis response spectrum di MIDAS, $1 slash R$]
     menjadi faktor beban gempa di kombinasi, berbeda per target desain.
     #rumus("gaya_gempa")
     Respons spektra di permukaan ditentukan dari PGA, $S_s$, $S_1$ dan faktor
@@ -319,10 +321,12 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
   #if d.gempa.spektrum != none [
     == Respons spektra SNI 2833:2016
     #if d.gempa.spektrum.galat != none [ #d.gempa.spektrum.galat ] else [
+      #if not d.hanya_hitung [
       Fungsi spektrum *#d.gempa.spektrum.nama* (rencana)
       #if d.gempa.konstruksi [ dan *#(d.gempa.spektrum.nama + "_K")* (saat konstruksi) ]
       #if d.gempa.vertikal_konstruksi [ serta *#(d.gempa.spektrum.nama + "_KV")* (vertikal konstruksi) ]
       ditulis ke `05_spektrum.mct`.
+      ]
       #tabel(d.gempa.spektrum.parameter)
       #figure(image(d.gempa.spektrum.gambar, width: 100%), caption: [Respons spektra])
     ]
@@ -351,8 +355,8 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
 
 #page(flipped: true)[
   == Matriks faktor beban
-  Nilai "-" berarti beban tidak ditinjau pada kombinasi tersebut (Tabel 1) dan
-  barisnya tidak ditulis ke MCT. Baris berarsir memuat sel yang menyimpang dari
+  Nilai "-" berarti beban tidak ditinjau pada kombinasi tersebut (Tabel 1)#if not d.hanya_hitung [ dan
+  barisnya tidak ditulis ke MCT]. Baris berarsir memuat sel yang menyimpang dari
   default SNI.
   #tabel(d.faktor.tabel, ukuran: 6.5pt)
   #if d.faktor.catatan.len() > 0 [
@@ -393,7 +397,7 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
 #page(flipped: true)[
   = Daftar Kombinasi
   Total #d.kombinasi.total kombinasi. Rincian - #d.kombinasi.rincian.
-  #tabel(d.kombinasi.tabel, ukuran: 6.5pt, kolom: (auto, auto, auto, auto, auto, 1fr))
+  #tabel(d.kombinasi.tabel, ukuran: 6.5pt, kolom: if d.hanya_hitung { (auto, auto, auto, auto, 1fr) } else { (auto, auto, auto, auto, auto, 1fr) })
 ]
 
 // ---------------------------------------------------------------------------
@@ -422,9 +426,9 @@ Ringkasan: #d.validasi.ringkas.
 
 #if d.lampiran_matriks != none [
   #page(flipped: true)[
-    = Lampiran B - Matriks Faktor Beban Teraplikasi di MCT
-    Satu baris per kombinasi yang dihasilkan, dengan kolom sesuai nama load case pada
-    berkas MCT. Sel kosong berarti beban tidak ditinjau pada kombinasi tersebut.
+    = Lampiran B - Matriks Faktor Beban Teraplikasi#if not d.hanya_hitung [ di MCT]
+    Satu baris per kombinasi yang dihasilkan, dengan kolom sesuai nama load case#if not d.hanya_hitung [ pada
+    berkas MCT]. Sel kosong berarti beban tidak ditinjau pada kombinasi tersebut.
     Karena ada #d.lampiran_matriks.jumlah_lc load case, matriks dibagi
     #d.lampiran_matriks.blok.len() blok kolom.
     #for (i, b) in d.lampiran_matriks.blok.enumerate() [

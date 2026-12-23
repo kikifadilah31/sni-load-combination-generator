@@ -184,7 +184,7 @@ def posisi_bgt(elemen: list[ElemenModel], bentang: int, rasio_bentang: float) ->
 
 
 def ringkas(elemen: list[ElemenModel], bentang_m: list[float]) -> list[dict[str, object]]:
-    """Perbandingan panjang model vs panjang ketik, per bentang (UI halaman Beban Lalu Lintas)."""
+    """Perbandingan panjang model vs panjang ketik, per bentang (halaman Model MIDAS)."""
     dari_model = panjang_per_bentang(elemen, len(bentang_m))
     baris: list[dict[str, object]] = []
     for i, (model_L, ketik_L) in enumerate(zip(dari_model, bentang_m, strict=True), start=1):

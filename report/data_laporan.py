@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from core import rumus as rumus_mod
 from core import sni_data
 from core.factors import Konteks, resolve
+from core.mode import mode_hitung, proyek_hitung
 
 if TYPE_CHECKING:
     from core.models import Proyek
@@ -22,13 +23,13 @@ if TYPE_CHECKING:
 
 #: Teks disclaimer wajib (PRD 13.3), markdown ``**tebal**``.
 DISCLAIMER = (
-    "Perangkat ini adalah alat bantu penyusunan kombinasi dan input pembebanan untuk "
-    "MIDAS Civil, disusun berdasarkan SNI 1725:2016. Perangkat ini **tidak menggantikan** "
-    "pertimbangan teknis perencana. Seluruh load case, faktor beban, kombinasi, dan hasil "
-    "analisis wajib diverifikasi oleh perencana yang berkompeten sebelum digunakan untuk "
-    "perencanaan. Penyusun tidak bertanggung jawab atas kerugian akibat penggunaan keluaran "
-    "perangkat ini. Pembebanan khusus di luar SNI 1725:2016 dan modifikasi dengan izin "
-    "pemilik pekerjaan (Pasal 1) menjadi tanggung jawab perencana."
+    "Perangkat ini adalah alat bantu perhitungan beban, penyusunan kombinasi, dan input "
+    "pembebanan MIDAS Civil, disusun berdasarkan SNI 1725:2016. Perangkat ini "
+    "**tidak menggantikan** pertimbangan teknis perencana. Seluruh load case, faktor beban, "
+    "kombinasi, dan hasil analisis wajib diverifikasi oleh perencana yang berkompeten "
+    "sebelum digunakan untuk perencanaan. Penyusun tidak bertanggung jawab atas kerugian "
+    "akibat penggunaan keluaran perangkat ini. Pembebanan khusus di luar SNI 1725:2016 dan "
+    "modifikasi dengan izin pemilik pekerjaan (Pasal 1) menjadi tanggung jawab perencana."
 )
 
 #: Lebar kolom tetap lampiran matriks (mm): nama kombinasi, kombinasi dasar, tab.
@@ -143,10 +144,18 @@ def _load_case(paket: Paket) -> dict[str, Any]:
 
     reg = paket.hasil.registry
     p = paket.proyek
+    hanya_hitung = mode_hitung(p)
+    kode_midas = [] if hanya_hitung else ["LCTYPE", "ANAL"]
     lc = _tabel(
-        ["Nama", "Kode", "LCTYPE", "ANAL", "Deskripsi", "Bentang"],
+        ["Nama", "Kode", *kode_midas, "Deskripsi", "Bentang"],
         [
-            [x.nama, x.kode, x.lctype, x.anal, x.deskripsi, " ".join(map(str, x.bentang_terbeban))]
+            [
+                x.nama,
+                x.kode,
+                *([] if hanya_hitung else [x.lctype, x.anal]),
+                x.deskripsi,
+                " ".join(map(str, x.bentang_terbeban)),
+            ]
             for x in reg.load_cases
         ],
     )
@@ -204,14 +213,11 @@ def _pola(paket: Paket) -> dict[str, Any]:
 
 
 def _lalu_lintas(paket: Paket) -> dict[str, Any]:
-    from core.loads.lalu_lintas import mode_hitung, proyek_hitung
-
     p = paket.proyek
     hanya_hitung = mode_hitung(p)
-    if hanya_hitung:
-        p = proyek_hitung(p)
+    kepala = ["Pola", "Bentang", "L (m)", "q (kPa)", "FBD", "w_BTR (kN/m)", "P_BGT (kN)"]
     d = _tabel(
-        ["Pola", "Bentang", "L (m)", "q (kPa)", "FBD", "w_BTR (kN/m)", "P_BGT (kN)", "per garis"],
+        kepala if hanya_hitung else [*kepala, "per garis"],
         [
             [
                 h.pola,
@@ -222,7 +228,7 @@ def _lalu_lintas(paket: Paket) -> dict[str, Any]:
                 f"{h.w_btr_kn_per_m:.4f}",
                 f"{h.p_bgt_kn:.4f}",
                 f"{h.w_btr_per_garis:.4f} / {h.p_bgt_per_garis:.4f}",
-            ]
+            ][: len(kepala) + (not hanya_hitung)]
             for h in paket.hasil_pola
         ],
     )
@@ -233,7 +239,7 @@ def _lalu_lintas(paket: Paket) -> dict[str, Any]:
         tb = p.beban_tb
         hasil["tb"] = {
             "ringkasan": (
-                "Hanya dihitung, tidak ditulis ke MCT."
+                "Gaya rem ditinjau pada bentang yang sama dengan BTR dan BGT di setiap pola."
                 if hanya_hitung
                 else f"Bentuk {tb.bentuk}, arah {tb.arah}, eksentrisitas "
                 f"{tb.eksentrisitas_m:g} m pada sumbu {tb.arah_eksentrisitas}. Gaya rem "
@@ -270,7 +276,7 @@ def _lalu_lintas(paket: Paket) -> dict[str, Any]:
                 f"{format_sta(p.alinemen.sta_awal_jembatan_m)}. Jari-jari penentu: {penentu}. "
                 "Satu TR per lengkung, disebar merata sepanjang lengkung di jembatan. "
                 + (
-                    "Hanya dihitung, tidak ditulis ke MCT. "
+                    "Gaya ditinjau per bentang yang melengkung. "
                     if hanya_hitung
                     else f"Bentuk {tr.bentuk}, arah {tr.arah}, eksentrisitas "
                     f"{tr.eksentrisitas_m:g} m pada sumbu {tr.arah_eksentrisitas}. "
@@ -393,7 +399,7 @@ def _angin(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
             "lantai, beban trapezoidal per elemen (kolom EWS berisi nilai terbesar)"
         )
     else:
-        tinggi = f"{ba.tinggi_m:g} m" if ba.tinggi_m else "belum diisi (EWS tidak ditulis)"
+        tinggi = f"{ba.tinggi_m:g} m" if ba.tinggi_m else "belum diisi (EWS belum dihitung)"
     komponen = info_komponen(ba)
     d = data_angin()
     tabel_28 = _tabel(
@@ -442,17 +448,28 @@ def _angin(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
             f"V10 = {ba.v_10:g} km/jam, Z = {ba.z_m:g} m, sehingga V_DZ = "
             f"{kecepatan_rencana(ba):.3f} km/jam. Komponen bangunan atas: {komponen['nama']} "
             f"(P_B sudut 0 = {pb_sudut(ba, 0)[0]:g} MPa, minimum {minimum_kn_m(ba):g} kN/m). "
-            f"Tinggi bidang angin H = {tinggi}. Arah {ba.arah_lateral} (melintang) dan "
-            f"{ba.arah_longitudinal} (memanjang). EWS bekerja di titik berat elemen; EWL dengan "
-            f"lengan {ba.ewl_eksentrisitas_m:g} m pada sumbu {ba.ewl_arah_eksentrisitas}. "
-            "Beban bekerja di seluruh elemen, tidak ikut pola papan catur. Satuan kN/m."
+            f"Tinggi bidang angin H = {tinggi}. "
+            + (
+                "EWS bekerja di titik berat bidang struktur atas; EWL 1,8 m di atas lantai. Beban "
+                "bekerja di sepanjang jembatan, tidak ikut pola papan catur. Satuan kN/m."
+                if mode_hitung(p)
+                else f"Arah {ba.arah_lateral} (melintang) dan "
+                f"{ba.arah_longitudinal} (memanjang). EWS bekerja di titik berat elemen; EWL "
+                f"dengan lengan {ba.ewl_eksentrisitas_m:g} m pada sumbu "
+                f"{ba.ewl_arah_eksentrisitas}. Beban bekerja di seluruh elemen, tidak ikut pola "
+                "papan catur. Satuan kN/m."
+            )
         ),
         "ewk": ewk,
         "ewk_ringkasan": (
             f"Periode ulang konstruksi {ba.periode_ulang_konstruksi_tahun:g} tahun terhadap "
             f"{ba.periode_ulang_rencana_tahun:g} tahun: pengali tekanan "
-            f"{faktor_konstruksi(ba):.4f}; tinggi di atas lantai saat konstruksi "
-            f"{ba.tinggi_tambahan_konstruksi_m:g} m."
+            f"{faktor_konstruksi(ba):.4f}; "
+            + (
+                f"tinggi bidang saat konstruksi {ba.tinggi_konstruksi_m or ba.tinggi_m or 0:g} m."
+                if mode_hitung(p)
+                else f"tinggi di atas lantai saat konstruksi {ba.tinggi_tambahan_konstruksi_m:g} m."
+            )
         ),
         "per_sudut": _tabel(kepala, per_sudut),
         "per_elemen": per_elemen,
@@ -659,7 +676,13 @@ def _gempa(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
     from core.seismic import rasio_ortogonal
 
     g = p.gempa
-    mode = "response spectrum" if g.mode_analisis == "response_spectrum" else "static equivalent"
+    mode = (
+        "Ekspansi arah"
+        if mode_hitung(p)
+        else "Mode analisis response spectrum"
+        if g.mode_analisis == "response_spectrum"
+        else "Mode analisis static equivalent"
+    )
     mode += (
         " dengan ekspansi 4 tanda per sumbu dominan (8 kombinasi per sudut)"
         if g.ekspansi_tanda
@@ -682,7 +705,7 @@ def _gempa(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
     )
     hasil: dict[str, Any] = {
         "ringkasan": (
-            f"Mode analisis {mode}. Sudut serang {', '.join(f'{s:g}' for s in g.sudut_deg)} "
+            f"{mode}. Sudut serang {', '.join(f'{s:g}' for s in g.sudut_deg)} "
             f"derajat. Aturan ortogonal 100 % / {g.rasio_ortogonal:.0%}."
         ),
         "target": target,
@@ -802,6 +825,7 @@ def _konstruksi(paket: Paket) -> dict[str, Any] | None:
 
 
 def _kombinasi(paket: Paket) -> dict[str, Any]:
+    hanya_hitung = mode_hitung(paket.proyek)
     baris = []
     deviasi = []
     for i, k in enumerate(paket.hasil.kombinasi):
@@ -813,8 +837,8 @@ def _kombinasi(paket: Paket) -> dict[str, Any]:
                 k.nama,
                 k.dasar,
                 k.keadaan_batas,
-                "+".join(k.tab_desain),
-                "  ".join(f"{b.anal},{b.load_case},{b.faktor:g}" for b in k.baris),
+                *([] if hanya_hitung else ["+".join(k.tab_desain)]),
+                k.isi(hanya_hitung),
             ]
         )
     rekap = paket.hasil.jumlah_per_dasar
@@ -822,7 +846,16 @@ def _kombinasi(paket: Paket) -> dict[str, Any]:
         "total": str(paket.hasil.jumlah),
         "rincian": ", ".join(f"{k}: {v}" for k, v in rekap.items()),
         "tabel": _tabel(
-            ["#", "Nama", "Dasar", "Keadaan", "Tab", "Isi kombinasi"], baris, deviasi=deviasi
+            [
+                "#",
+                "Nama",
+                "Dasar",
+                "Keadaan",
+                *([] if hanya_hitung else ["Tab"]),
+                "Isi kombinasi",
+            ],
+            baris,
+            deviasi=deviasi,
         ),
     }
 
@@ -905,6 +938,8 @@ def _lampiran_matriks(paket: Paket) -> dict[str, Any] | None:
     kolom = urutan_kolom(paket)
     if not kolom:
         return None
+    hanya_hitung = mode_hitung(paket.proyek)
+    tab = [] if hanya_hitung else ["Tab"]
     faktor = {
         (k.nama, b.load_case): f"{b.faktor:g}" for k in paket.hasil.kombinasi for b in k.baris
     }
@@ -915,12 +950,12 @@ def _lampiran_matriks(paket: Paket) -> dict[str, Any] | None:
             {
                 "judul": f"Blok {i} dari {len(blok)} - kolom {potongan[0]} sampai {potongan[-1]}",
                 **_tabel(
-                    ["Kombinasi", "Dasar", "Tab", *potongan],
+                    ["Kombinasi", "Dasar", *tab, *potongan],
                     [
                         [
                             k.nama,
                             k.dasar,
-                            "+".join(k.tab_desain),
+                            *(["+".join(k.tab_desain)] if tab else []),
                             *[faktor.get((k.nama, lc), "") for lc in potongan],
                         ]
                         for k in paket.hasil.kombinasi
@@ -933,12 +968,17 @@ def _lampiran_matriks(paket: Paket) -> dict[str, Any] | None:
 
 
 # ---------------------------------------------------------------------------
-def _umum() -> dict[str, Any]:
+def _umum(hanya_hitung: bool) -> dict[str, Any]:
     """Disclaimer dan registry rumus, dipakai semua laporan."""
     return {
         "disclaimer": re.sub(r"\*\*(.+?)\*\*", r"\1", DISCLAIMER),
         "rumus": {
-            k: {"judul": r.judul, "typst": r.typst, "pasal": r.pasal, "keterangan": r.keterangan}
+            k: {
+                "judul": r.judul,
+                "typst": r.typst,
+                "pasal": r.pasal,
+                "keterangan": r.keterangan_untuk(hanya_hitung),
+            }
             for k, r in rumus_mod.SEMUA.items()
         },
     }
@@ -982,7 +1022,7 @@ def data_lalu_lintas(proyek: Proyek, daftar_pola: list[str]) -> dict[str, Any]:
         masukan.append(["Kecepatan rencana", f"{proyek.beban_tr.kecepatan_kmh:g} km/jam"])
     return {
         "meta": _meta(proyek),
-        **_umum(),
+        **_umum(hanya_hitung=True),
         "nominal": ll.CATATAN_NOMINAL,
         "masukan": _tabel(["Data", "Nilai"], masukan),
         "lajur_d": _dari_rekap(tabel["Lajur D"]),
@@ -996,7 +1036,7 @@ def data_lalu_lintas(proyek: Proyek, daftar_pola: list[str]) -> dict[str, Any]:
         "catatan_truk": ll.CATATAN_TRUK,
         "rem": _dari_rekap(tabel["Rem (TB)"]),
         "alinemen": _dari_rekap(ke_baris_tabel(segmen)),
-        "radius": _dari_rekap(ringkas_alinemen(ll.proyek_hitung(proyek)) if segmen else []),
+        "radius": _dari_rekap(ringkas_alinemen(proyek_hitung(proyek)) if segmen else []),
         "sentrifugal": _dari_rekap(tabel["Sentrifugal (TR)"]),
         "tanpa_sentrifugal": (
             "Tidak ada bentang melengkung, sehingga gaya sentrifugal nol."
@@ -1014,8 +1054,9 @@ def data_laporan(paket: Paket) -> tuple[dict[str, Any], dict[str, bytes]]:
     """Seluruh isi laporan sebagai data JSON, beserta gambar grafik (nama -> PNG)."""
     gambar: dict[str, bytes] = {}
     data: dict[str, Any] = {
+        "hanya_hitung": mode_hitung(paket.proyek),
         "meta": {**_meta(paket.proyek), "jumlah_kombinasi": str(paket.hasil.jumlah)},
-        **_umum(),
+        **_umum(mode_hitung(paket.proyek)),
         "data_proyek": _data_proyek(paket),
         "load_case": _load_case(paket),
         "pola": _pola(paket),

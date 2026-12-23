@@ -11,7 +11,7 @@ from __future__ import annotations
 
 TEKS = {
     "judul_app": "SNI-MCT Generator",
-    "sub_app": "Kombinasi beban jembatan & berkas MCT MIDAS Civil NX - SNI 1725:2016",
+    "sub_app": "Beban dan kombinasi jembatan SNI 1725:2016, dengan MCT MIDAS Civil NX",
     "disclaimer_judul": "Disclaimer",
     "belum_generate": "Belum ada hasil generate. Buka halaman **8. Generate** lebih dulu.",
     "input_berubah": (
@@ -110,9 +110,16 @@ LABEL_SUMBER_BEBAN = {
     "statik": "Load case statik - dimodelkan langsung di MIDAS",
     "construction_stage": "Construction stage - diambil dari hasil tahapan pelaksanaan",
 }
-LABEL_MODE_LALU_LINTAS = {
-    "midas": "Untuk MIDAS",
+LABEL_MODE_PROYEK = {
     "hitung": "Hitung beban saja",
+    "midas": "Hitung beban + MIDAS",
+}
+KETERANGAN_MODE_PROYEK = {
+    "hitung": (
+        "Besaran beban dan kombinasi sebagai CSV dan PDF. Isian khusus MIDAS disembunyikan, "
+        "nilainya tetap tersimpan."
+    ),
+    "midas": "Besaran beban, kombinasi, dan berkas MCT untuk diimpor ke MIDAS Civil NX.",
 }
 LABEL_TARGET_TD = {
     "beamload": "*BEAMLOAD - beban garis / terpusat pada balok",
@@ -202,7 +209,7 @@ def pengantar_angin(penampang: bool) -> str:
     )
     return (
         f"Beban angin ditulis ke 04_beban_angin.mct sebagai {bentuk}, pada seluruh elemen "
-        "tabel panjang elemen (halaman Beban Lalu Lintas) dan tidak ikut pola papan catur. "
+        "tabel panjang elemen (halaman Model MIDAS) dan tidak ikut pola papan catur. "
         "EWS bekerja di "
         "titik berat elemen (eksentrisitas Centroid); EWL bekerja 1,8 m di atas permukaan jalan."
     )
@@ -307,7 +314,7 @@ ASUMSI_TERBUKA = [
     (
         "OQ-9",
         "Elemen pada CSV panjang elemen terurut sepanjang sumbu jembatan",
-        "halaman Beban Lalu Lintas, kolom Bentang",
+        "halaman Model MIDAS, kolom Bentang",
     ),
     (
         "OQ-11",

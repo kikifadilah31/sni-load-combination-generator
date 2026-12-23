@@ -8,6 +8,7 @@ from nicegui import ui
 
 from core.label import LABEL_KONDISI_HULU, LABEL_MODE_SUDUT_ANGIN, LABEL_SUMBER_TINGGI
 from core.loads.angin import (
+    KODE_ANGIN,
     faktor_konstruksi,
     faktor_minimum,
     info_komponen,
@@ -19,8 +20,12 @@ from core.loads.angin import (
     rekap_angin,
     sudut_tabel,
 )
+from report.lembar_angin import sumber_lembar_angin
+from report.pdf import buat_pdf_beban_angin
 from ui_nicegui import grafik, shell
 from ui_nicegui import komponen as k
+from ui_nicegui.halaman.lembar import baris_unduh
+from ui_nicegui.halaman.model import baris_model
 from ui_nicegui.state import SESI
 
 
@@ -46,7 +51,7 @@ def _opsional(field: str) -> Any:
 
 @ui.refreshable
 def _hasil() -> None:
-    p = SESI.proyek
+    p = SESI.efektif
     ba = p.beban_angin
     if not (p.aktif("EWS") or p.aktif("EWL") or p.aktif("EWK")):
         ui.label("Beban angin nonaktif.").classes("teks-sub")
@@ -115,26 +120,28 @@ def _kartu_struktur() -> None:
         ui.select(label_komponen(), label="Komponen bangunan atas", value=ba.komponen).classes(
             "w-full"
         ).on_value_change(k.perbarui("beban_angin", "komponen"))
-        ui.select(
-            LABEL_SUMBER_TINGGI, label="Sumber tinggi bidang angin", value=ba.sumber_tinggi
-        ).classes("w-full").on_value_change(k.perbarui("beban_angin", "sumber_tinggi"))
+        if not SESI.hanya_hitung:
+            ui.select(
+                LABEL_SUMBER_TINGGI, label="Sumber tinggi bidang angin", value=ba.sumber_tinggi
+            ).classes("w-full").on_value_change(k.perbarui("beban_angin", "sumber_tinggi"))
         with ui.row().classes("w-full gap-3 no-wrap"):
             ui.number(
-                "H manual (0 = belum)",
+                "Tinggi bidang H (0 = belum)" if SESI.hanya_hitung else "H manual (0 = belum)",
                 value=ba.tinggi_m or 0,
                 min=0,
                 suffix="m",
                 format="%g",
             ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(_opsional("tinggi_m"))
-            ui.number(
-                "Tinggi di atas lantai",
-                value=ba.tinggi_tambahan_m,
-                min=0,
-                suffix="m",
-                format="%g",
-            ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
-                k.perbarui("beban_angin", "tinggi_tambahan_m")
-            )
+            if not SESI.hanya_hitung:
+                ui.number(
+                    "Tinggi di atas lantai",
+                    value=ba.tinggi_tambahan_m,
+                    min=0,
+                    suffix="m",
+                    format="%g",
+                ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                    k.perbarui("beban_angin", "tinggi_tambahan_m")
+                )
         ui.select(LABEL_MODE_SUDUT_ANGIN, label="Sudut serang", value=ba.mode_sudut).classes(
             "w-full"
         ).on_value_change(k.perbarui("beban_angin", "mode_sudut"))
@@ -151,6 +158,9 @@ def _kartu_struktur() -> None:
             value=[s for s in ba.sudut_deg if s],
             multiple=True,
         ).props("use-chips").classes("w-full").on_value_change(pilih_sudut)
+        if SESI.hanya_hitung:
+            ui.label("H mencakup gelagar, pelat, dan barrier atau railing.").classes("teks-bantu")
+            return
         with ui.row().classes("w-full gap-3 no-wrap"):
             for field, label, bantu in (
                 ("arah_lateral", "Arah melintang (DIR)", "mis. GY atau LY"),
@@ -215,7 +225,9 @@ def _kartu_konstruksi() -> None:
             )
         with ui.row().classes("w-full gap-3 no-wrap"):
             ui.number(
-                "H konstruksi (0 = manual)",
+                "H konstruksi (0 = sama dengan H)"
+                if SESI.hanya_hitung
+                else "H konstruksi (0 = manual)",
                 value=ba.tinggi_konstruksi_m or 0,
                 min=0,
                 suffix="m",
@@ -223,15 +235,16 @@ def _kartu_konstruksi() -> None:
             ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
                 _opsional("tinggi_konstruksi_m")
             )
-            ui.number(
-                "Di atas lantai",
-                value=ba.tinggi_tambahan_konstruksi_m,
-                min=0,
-                suffix="m",
-                format="%g",
-            ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
-                k.perbarui("beban_angin", "tinggi_tambahan_konstruksi_m")
-            ).tooltip("Saat konstruksi umumnya 0 karena railing belum terpasang")
+            if not SESI.hanya_hitung:
+                ui.number(
+                    "Di atas lantai",
+                    value=ba.tinggi_tambahan_konstruksi_m,
+                    min=0,
+                    suffix="m",
+                    format="%g",
+                ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
+                    k.perbarui("beban_angin", "tinggi_tambahan_konstruksi_m")
+                ).tooltip("Saat konstruksi umumnya 0 karena railing belum terpasang")
 
 
 def halaman() -> None:
@@ -248,19 +261,38 @@ def halaman() -> None:
             ("EWK", "Saat konstruksi (EWK)"),
         ):
             ui.switch(label, value=p.aktif(kode)).props("dense").on_value_change(_nyalakan(kode))
+    unduh = baris_unduh(
+        "beban_angin",
+        "angin",
+        lambda: SESI.efektif,
+        sumber_lembar_angin,
+        buat_pdf_beban_angin,
+    )
+
+    def selaraskan_unduh() -> None:
+        unduh.set_visibility(any(SESI.proyek.aktif(kode) for kode in KODE_ANGIN))
+
+    selaraskan_unduh()
+    SESI.dengar_untuk(unduh, selaraskan_unduh)
+    if not SESI.hanya_hitung:
+        baris_model()
 
     with k.tata_letak() as (kiri, kanan):
         with kiri:
             _kartu_kecepatan()
             _kartu_struktur()
-            _kartu_kendaraan()
+            if not SESI.hanya_hitung:
+                _kartu_kendaraan()
             _kartu_konstruksi()
         with (
             kanan,
             k.kartu(
                 "Besaran beban angin",
                 "table_chart",
-                bantuan="Per sudut serang (kN/m). Grafik tampil bila H diambil dari penampang.",
+                bantuan="Per sudut serang (kN/m), untuk seluruh lebar jembatan. EWL bekerja "
+                "1,8 m di atas lantai."
+                if SESI.hanya_hitung
+                else "Per sudut serang (kN/m). Grafik tampil bila H diambil dari penampang.",
             ),
         ):
             _hasil()

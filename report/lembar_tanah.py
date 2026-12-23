@@ -1,23 +1,17 @@
 """Lembar hitung (calculation sheet) Tekanan Tanah: sumber Typst dan PDF.
 
 Berbeda dari laporan utama yang menabelkan hasil, lembar ini menulis setiap langkah:
-rumus, substitusi angka, lalu hasil dengan rujukan pasalnya. Tata letaknya mengikuti
-templat kft-calc (``typst/lembar_hitung.typ``).
+rumus, substitusi angka, lalu hasil dengan rujukan pasalnya, memakai penyusun bersama
+:mod:`report.lembar`.
 
 Nilai akhir selalu diambil dari :mod:`core.loads.tanah`; modul ini hanya menuliskan
-jalannya hitungan. Setiap substitusi juga dicatat di :attr:`Lembar.langkah` sehingga uji
-dapat menghitung ulang teks yang tercetak dan mencocokkannya dengan hasil tersebut.
-
-Berkas ``.typ`` yang dihasilkan berdiri sendiri: templat dan gambar SVG tertanam.
+jalannya hitungan.
 """
 
 from __future__ import annotations
 
 import itertools
 import math
-import re
-from dataclasses import dataclass, field
-from pathlib import Path
 
 from core.label import LABEL_BEBAN_HIDUP_TANAH, LABEL_METODE_LATERAL
 from core.loads.tanah import (
@@ -38,12 +32,9 @@ from core.loads.tanah import (
     tegangan_geofoam,
 )
 from core.models import Proyek, TekananTanah
-from report.data_laporan import DISCLAIMER
+from report.lembar import SNI_1725, Lembar, kutip, n, sudut, sumber_lembar, teks_angka, teks_bebas
 from report.tanah_svg import svg_beban, svg_geometri
 
-TEMPLAT_LEMBAR = Path(__file__).parent / "typst" / "lembar_hitung.typ"
-
-SNI_1725 = "SNI 1725:2016"
 SNI_2833 = "SNI 2833:2016"
 NCHRP = "NCHRP Report 529"
 
@@ -65,35 +56,6 @@ INDEKS = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Penulisan angka dan teks Typst
-# ---------------------------------------------------------------------------
-def teks_angka(x: float, desimal: int | None = None) -> str:
-    """Angka berkoma desimal; ``desimal=None`` menulis masukan apa adanya."""
-    s = f"{x:.6g}" if desimal is None else f"{x:.{desimal}f}"
-    if float(s) == 0:
-        s = s.lstrip("-")
-    return s.replace(".", ",").replace("-", "\u2212")
-
-
-def n(x: float, desimal: int | None = None) -> str:
-    """Angka di dalam mode matematika; bilangan negatif diberi kurung."""
-    s = f'"{teks_angka(x, desimal)}"'
-    return f"({s})" if s.startswith('"\u2212') else s
-
-
-def sudut(x: float, desimal: int | None = None) -> str:
-    """Sudut (derajat) di dalam mode matematika."""
-    s = f'"{teks_angka(x, desimal)}°"'
-    return f"({s})" if s.startswith('"\u2212') else s
-
-
-def kutip(teks: str) -> str:
-    """Teks bebas sebagai string Typst, aman dari karakter markup."""
-    aman = teks.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
-    return f'"{aman}"'
-
-
 def _label(k: Komponen) -> str:
     """Label komponen dengan simbol sebagai rumus, bukan "q_s" harfiah."""
     return (
@@ -101,127 +63,6 @@ def _label(k: Komponen) -> str:
         .replace("ΔE_AE", '$Delta E_"AE"$')
         .replace("σ_v", "$sigma_v$")
     )
-
-
-def _teks(teks: str) -> str:
-    """Teks bebas di dalam markup Typst."""
-    return f"#{kutip(teks)}"
-
-
-@dataclass(frozen=True)
-class Langkah:
-    """Satu substitusi yang tercetak beserta hasilnya."""
-
-    simbol: str
-    substitusi: str
-    nilai: float
-    desimal: int
-
-
-@dataclass
-class Lembar:
-    """Penyusun badan lembar hitung."""
-
-    baris: list[str] = field(default_factory=list)
-    langkah: list[Langkah] = field(default_factory=list)
-
-    def tulis(self, *baris: str) -> None:
-        self.baris.extend(baris)
-
-    def bab(self, judul: str) -> None:
-        self.tulis("", f"== {judul}")
-
-    def subjudul(self, judul: str) -> None:
-        self.tulis("", f"#block(sticky: true)[*{judul}*]")
-
-    def data(self, judul: str, isian: list[tuple[str, str, str, str]]) -> None:
-        """Daftar masukan: (nama, simbol, nilai, satuan)."""
-        self.subjudul(judul)
-        baris = []
-        for nama, simbol, nilai, satuan in isian:
-            sama = f", ${simbol}$ = " if simbol else ": "
-            baris.append(f"#tab {nama}{sama}{nilai}" + (f" #u({kutip(satuan)})" if satuan else ""))
-        self.tulis(" \\\n".join(baris))
-
-    def hitung(
-        self,
-        nama: str,
-        simbol: str,
-        rumus: str,
-        substitusi: str,
-        nilai: float,
-        satuan: str = "",
-        acuan: str = "",
-        desimal: int = 2,
-        baris_baru: bool = False,
-    ) -> None:
-        """Nama besaran, rumus dengan rujukannya, lalu substitusi dan hasil.
-
-        ``baris_baru``: hasil ditulis di baris sendiri karena substitusinya selebar halaman.
-        """
-        # Argumen fungsi yang negatif tidak perlu kurung ganda: cos((-30°)) -> cos(-30°).
-        substitusi = re.sub(r'\(\(("\u2212[^"]*")\)\)', r"(\1)", substitusi)
-        self.langkah.append(Langkah(simbol, substitusi, nilai, desimal))
-        persamaan = f"${simbol} = {rumus}$"
-        if acuan:
-            baris_rumus = f"#custom-eq({kutip(f'[{acuan}]')}, {persamaan})"
-        else:
-            baris_rumus = f"#tab {persamaan}"
-        hasil = f'"{teks_angka(nilai, desimal)}' + ('°"' if satuan == "°" else '"')
-        akhir = f" #u({kutip(satuan)})" if satuan and satuan != "°" else ""
-        pisah = f"$ \\\n#tab ${simbol}" if baris_baru else ""
-        self.tulis(
-            "#langkah[",
-            f"{nama}, ${simbol}$:\\",
-            f"{baris_rumus} \\",
-            f"#tab ${simbol} = {substitusi}{pisah} = {hasil}${akhir}",
-            "]",
-        )
-
-    def syarat(self, isi: str, terpenuhi: bool) -> None:
-        """Pemeriksaan batas berlaku; statusnya di kolom margin."""
-        status = "ok" if terpenuhi else "not-ok"
-        self.tulis("#langkah[", f"#tab {isi} #margin-note({status})", "]")
-
-    def catatan(self, isi: str) -> None:
-        self.tulis("", f"_{isi}_", "")
-
-    def gambar(self, svg: str, keterangan: str, label: str = "") -> None:
-        self.tulis(
-            "",
-            f'#figure(box(fill: white, image(bytes({kutip(svg)}), format: "svg", width: 100%)), '
-            f"caption: [{keterangan}])" + (f" <{label}>" if label else ""),
-            "",
-        )
-
-    def tabel(
-        self,
-        kepala: list[str],
-        baris: list[list[str]],
-        kolom: str,
-        tebal: tuple[int, ...] = (),
-        utuh: bool = False,
-    ) -> None:
-        """Tabel; kolom pertama dan kedua rata kiri, sisanya angka rata kanan.
-
-        ``utuh``: tabel pendek yang tidak boleh terpotong antarhalaman.
-        """
-        isi = [f"[*{h}*]" for h in kepala]
-        self.tulis(
-            "",
-            "#block(breakable: false)[" if utuh else "#[",
-            "#set text(size: 8.5pt)",
-            "#set par(justify: false, leading: 0.5em)",
-            "#set table.cell(breakable: false)",
-            "#table(",
-            f"  columns: {kolom},",
-            "  align: (x, y) => if x < 2 { left + horizon } else { right + horizon },",
-            f"  table.header({', '.join(isi)}),",
-        )
-        for i, sel in enumerate(baris):
-            tulis = [f"[*{s}*]" if i in tebal else f"[{s}]" for s in sel]
-            self.tulis(f"  {', '.join(tulis)},")
-        self.tulis(")", "]", "")
 
 
 # ---------------------------------------------------------------------------
@@ -253,7 +94,7 @@ def _data_input(lb: Lembar, p: Proyek, hasil: HasilTanah) -> None:
     lb.data("Geometri", geometri)
 
     tanah = [
-        ("Metode tekanan lateral", "", _teks(LABEL_METODE_LATERAL[t.metode_lateral]), ""),
+        ("Metode tekanan lateral", "", teks_bebas(LABEL_METODE_LATERAL[t.metode_lateral]), ""),
         ("Berat jenis tanah", "gamma_s", a(t.gamma_kn_m3), "kN/m³"),
         ("Sudut geser efektif", "phi'", f"{a(t.phi_deg)}°", ""),
     ]
@@ -264,7 +105,12 @@ def _data_input(lb: Lembar, p: Proyek, hasil: HasilTanah) -> None:
         ]
     if t.metode_lateral == "fluida_ekivalen":
         tanah.append(
-            ("Tipe tanah Tabel 7", "", _teks(data_tanah()["tabel_7"][t.tanah_fluida]["label"]), "")
+            (
+                "Tipe tanah Tabel 7",
+                "",
+                teks_bebas(data_tanah()["tabel_7"][t.tanah_fluida]["label"]),
+                "",
+            )
         )
     lb.data("Tanah asli di belakang geofoam" if geofoam else "Tanah urukan", tanah)
     if geofoam:
@@ -298,7 +144,7 @@ def _data_input(lb: Lembar, p: Proyek, hasil: HasilTanah) -> None:
         )
     beban = [
         ("Beban tambahan merata di permukaan", "q_s", a(t.qs_kpa), "kPa"),
-        ("Beban hidup tambahan", "", _teks(LABEL_BEBAN_HIDUP_TANAH[t.beban_hidup]), ""),
+        ("Beban hidup tambahan", "", teks_bebas(LABEL_BEBAN_HIDUP_TANAH[t.beban_hidup]), ""),
     ]
     if t.beban_hidup == "tabel_9":
         beban.append(("Jarak dinding ke tepi lalu lintas", "", a(t.jarak_tepi_lalu_lintas_m), "m"))
@@ -319,7 +165,7 @@ def _data_input(lb: Lembar, p: Proyek, hasil: HasilTanah) -> None:
                 (
                     "Percepatan puncak di permukaan",
                     "A_s",
-                    f"{a(a_s, 3)} g ({_teks(sumber)})",
+                    f"{a(a_s, 3)} g ({teks_bebas(sumber)})",
                     "",
                 ),
                 ("Koefisien percepatan vertikal", "k_v", a(t.kv), ""),
@@ -1444,10 +1290,10 @@ def susun_lembar(p: Proyek) -> Lembar:
     hasil = hitung(p)
     lb = Lembar()
     judul = p.meta.nama_proyek or "Proyek"
-    lb.tulis(f"= Tekanan Tanah pada Kepala Jembatan \u2014 {_teks(judul)}", "")
+    lb.tulis(f"= Tekanan Tanah pada Kepala Jembatan \u2014 {teks_bebas(judul)}", "")
     lb.tulis(
         "Perhitungan beban tekanan tanah pada kepala jembatan per meter lebar dinding dengan "
-        f"*metode {_teks(LABEL_METODE_LATERAL[t.metode_lateral])}*, "
+        f"*metode {teks_bebas(LABEL_METODE_LATERAL[t.metode_lateral])}*, "
         f"mengacu pada {SNI_1725} Pasal 7.4"
         + (f", {SNI_2833} Pasal 9.6" if p.aktif("EAE") else "")
         + (f", dan {NCHRP} Bab 6" if t.metode_lateral == "geofoam" else "")
@@ -1500,45 +1346,11 @@ def susun_lembar(p: Proyek) -> Lembar:
     if hasil.peringatan:
         lb.subjudul("Peringatan")
         for w in hasil.peringatan:
-            lb.tulis(f"- {_teks(w)}")
-    lb.tulis(
-        "",
-        f"#text(size: 8.5pt)[_Batasan:_ {_teks(DISCLAIMER.replace('**', ''))}]",
-        "",
-        f"#text(size: 8pt, fill: luma(90))[SNI-MCT Generator {p.tool_version}, "
-        f"konfigurasi {p.hash8}]",
-    )
+            lb.tulis(f"- {teks_bebas(w)}")
+    lb.penutup(p)
     return lb
 
 
-def _kop(p: Proyek) -> str:
-    m = p.meta
-    isian = {
-        "client": m.klien,
-        "project": m.nama_proyek,
-        "project-number": m.no_dokumen,
-        "job": m.pekerjaan,
-        "date": m.tanggal.strftime("%d/%m/%Y"),
-        "version": m.revisi,
-        "engineer": m.penyusun,
-        "checked-by": m.pemeriksa,
-        "reviewer": m.peninjau,
-    }
-    baris = "\n".join(f"  {kunci}: {kutip(nilai or '-')}," for kunci, nilai in isian.items())
-    return f"#show: calc-sheet.with(\n{baris}\n  logo: none,\n)"
-
-
 def sumber_lembar_tanah(p: Proyek) -> str:
-    """Berkas Typst lengkap yang dapat dikompilasi tanpa berkas lain."""
-    return "\n".join(
-        [
-            TEMPLAT_LEMBAR.read_text(encoding="utf-8"),
-            "// ============================================================",
-            "// LEMBAR HITUNG: Tekanan Tanah pada Kepala Jembatan",
-            "// ============================================================",
-            _kop(p),
-            "",
-            *susun_lembar(p).baris,
-            "",
-        ]
-    )
+    """Berkas Typst lembar hitung Tekanan Tanah."""
+    return sumber_lembar(p, "Tekanan Tanah pada Kepala Jembatan", susun_lembar(p))

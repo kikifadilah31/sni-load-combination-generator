@@ -326,6 +326,8 @@ def _tab_opsi() -> None:
                 lambda e: _opsi("ambang_peringatan")(int(e.value)) if e.value else None
             )
 
+        if SESI.hanya_hitung:
+            return
         with k.kartu("Tab desain & tipe kombinasi MIDAS", "tab"):
             ui.select(
                 LABEL_ITYPE, label="Tipe kombinasi (iTYPE)", value=opsi.tipe_kombinasi_midas
@@ -346,7 +348,7 @@ def _tab_matriks() -> None:
     with k.kartu(
         "Matriks faktor beban",
         "grid_on",
-        bantuan='Nilai "-" = tidak ditinjau (tidak ditulis ke MCT); "\\*" = menyimpang dari '
+        bantuan='Nilai "-" = tidak ditinjau; "\\*" = menyimpang dari '
         "default SNI. Nilai varian gamma_p maksimum; varian minimum dan temperatur dihitung "
         "saat generate.",
     ):
@@ -369,7 +371,11 @@ def halaman() -> None:
         k.state_halaman("faktor", {"dasar": None}),
         {
             "kombinasi": ("Kombinasi", "checklist", _tab_kombinasi),
-            "opsi": ("Opsi & tab desain", "tune", _tab_opsi),
+            "opsi": (
+                "Opsi ekspansi" if SESI.hanya_hitung else "Opsi & tab desain",
+                "tune",
+                _tab_opsi,
+            ),
             "matriks": ("Matriks & override", "grid_on", _tab_matriks),
         },
     )

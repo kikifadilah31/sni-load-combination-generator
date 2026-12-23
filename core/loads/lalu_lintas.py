@@ -22,6 +22,7 @@ from core.loads.lane_d import (
     jumlah_lajur_proyek,
     p_bgt_dasar,
 )
+from core.mode import proyek_hitung
 from core.models import Proyek
 
 Baris = dict[str, object]
@@ -42,27 +43,9 @@ CATATAN_PEJALAN = (
 )
 
 
-def mode_hitung(proyek: Proyek) -> bool:
-    """True bila beban lalu lintas hanya dihitung, tidak ditulis ke MCT."""
-    return proyek.beban_td.mode == "hitung"
-
-
-def proyek_hitung(proyek: Proyek) -> Proyek:
-    """Salinan proyek tanpa tabel elemen model dan dengan satu garis beban."""
-    td = proyek.beban_td.model_copy(update={"elemen_model": [], "jumlah_garis_girder": 1})
-    return proyek.model_copy(update={"beban_td": td})
-
-
 def hitung_saja(proyek: Proyek, daftar_pola: list[str]) -> list[HasilPola]:
     """Beban D, TB, dan TR per pola, tidak bergantung model maupun load case aktif."""
     return hitung_proyek(proyek_hitung(proyek), daftar_pola)
-
-
-def hitung_sesuai_mode(proyek: Proyek, daftar_pola: list[str]) -> list[HasilPola]:
-    """Hasil per pola untuk pipeline, mengikuti mode halaman Beban Lalu Lintas."""
-    if mode_hitung(proyek):
-        return hitung_saja(proyek, daftar_pola)
-    return hitung_proyek(proyek, daftar_pola)
 
 
 def _bentang(h: HasilPola) -> str:

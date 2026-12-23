@@ -466,3 +466,51 @@ def _rentang_ewk(
     if penampang:
         r["EWK lateral min (kN/m)"] = round(min(lat), 4)
     return r
+
+
+# ---------------------------------------------------------------------------
+# Gaya total
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class GayaBentang:
+    """Gaya angin total satu bentang (kN), seluruh garis girder, satu sudut serang."""
+
+    #: Nomor bentang; None untuk elemen yang belum dipetakan ke bentang.
+    bentang: int | None
+    panjang_m: float
+    #: Kode beban aktif -> (melintang, memanjang). Tanpa tinggi bidang angin
+    #: EWS dan EWK tidak dicantumkan.
+    gaya_kn: dict[str, tuple[float, float]]
+
+
+def gaya_per_bentang(proyek: Proyek, sudut: int) -> list[GayaBentang]:
+    """Beban garis dikali panjang, dijumlahkan per bentang.
+
+    Dengan tabel elemen beban tiap elemen berubah linear dari ujung I ke J seperti yang
+    ditulis ke MCT; tanpa tabel dipakai panjang bentang Geometri dan beban seragam.
+    """
+    from core.loads.lane_d import elemen_proyek
+
+    elemen = elemen_proyek(proyek) or [
+        ElemenModel(id=i, panjang_m=l_m, bentang=i)
+        for i, l_m in enumerate(proyek.geometri.bentang_m, start=1)
+    ]
+    h = hitung_angin(proyek)[sudut]
+    panjang: dict[int | None, float] = {}
+    gaya: dict[int | None, dict[str, tuple[float, float]]] = {}
+    for e in elemen:
+        panjang[e.bentang] = panjang.get(e.bentang, 0.0) + e.panjang_m
+        kumpulan = gaya.setdefault(e.bentang, {})
+        for kode in KODE_ANGIN:
+            if not proyek.aktif(kode):
+                continue
+            if kode == "EWL":
+                lat, long = h.ewl_lat, h.ewl_long
+            else:
+                b = beban_ews_elemen(proyek, e, h, konstruksi=kode == "EWK")
+                if b is None:
+                    continue
+                lat, long = (b[0] + b[1]) / 2, (b[2] + b[3]) / 2
+            lama = kumpulan.get(kode, (0.0, 0.0))
+            kumpulan[kode] = (lama[0] + lat * e.panjang_m, lama[1] + long * e.panjang_m)
+    return [GayaBentang(b, panjang[b], gaya[b]) for b in panjang]

@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Any
 
 from nicegui import ui
 
+from core.label import KETERANGAN_MODE_PROYEK, LABEL_MODE_PROYEK
 from ui_nicegui import komponen as k
 from ui_nicegui import shell
 from ui_nicegui.state import SESI
@@ -15,7 +17,7 @@ from ui_nicegui.state import SESI
 def _dasbor() -> None:
     status = SESI.status()
     with ui.grid(columns="repeat(auto-fill, minmax(230px, 1fr))").classes("w-full gap-3"):
-        for h in shell.HALAMAN:
+        for h in shell.halaman_tampil():
             if not h.langkah:
                 continue
             kode, teks = status[h.langkah]
@@ -33,9 +35,30 @@ def _dasbor() -> None:
                 ui.label(teks).classes("teks-bantu")
 
 
+def _kartu_mode() -> None:
+    """Pemilih mode proyek; menentukan isian dan berkas keluaran di semua halaman."""
+
+    @k.aman
+    def ganti(e: Any) -> None:
+        SESI.ubah(lambda p: setattr(p, "mode", e.value))
+        keterangan.set_text(KETERANGAN_MODE_PROYEK[e.value])
+
+    with (
+        k.kartu("Keluaran yang dibutuhkan", "tune"),
+        ui.row().classes("w-full items-center gap-4"),
+    ):
+        ui.toggle(LABEL_MODE_PROYEK, value=SESI.proyek.mode).props("no-caps unelevated").mark(
+            "mode-proyek"
+        ).on_value_change(ganti)
+        keterangan = ui.label(KETERANGAN_MODE_PROYEK[SESI.proyek.mode]).classes(
+            "teks-sub flex-1 min-w-[260px]"
+        )
+
+
 def halaman() -> None:
     k.judul_halaman("Proyek", "Identitas dokumen dan status alur kerja", "folder_open")
     m = SESI.proyek.meta
+    _kartu_mode()
 
     with ui.row().classes("w-full gap-5 items-stretch"):
         with (
@@ -71,7 +94,7 @@ def halaman() -> None:
                     ui.input(label, value=getattr(m, kolom)).props("debounce=400").classes(
                         "flex-1"
                     ).on_value_change(k.perbarui("meta", kolom)).tooltip(
-                        "Tampil di kop lembar hitung Tekanan Tanah"
+                        "Tampil di kop lembar hitung Tekanan Tanah dan Beban Angin"
                     ).mark(f"proyek-{kolom}")
 
             def tanggal(e: object) -> None:

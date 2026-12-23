@@ -7,6 +7,7 @@ from typing import Any
 
 from nicegui import ui
 
+from core.mode import mode_hitung
 from ui_nicegui import komponen as k
 from ui_nicegui import shell
 from ui_nicegui.state import SESI
@@ -83,14 +84,15 @@ def baris_rekap() -> list[dict[str, object]]:
     paket = SESI.paket
     if paket is None:
         return []
+    hanya_hitung = mode_hitung(paket.proyek)
     return [
         {
             "Nama": kb.nama,
             "Dasar": kb.dasar,
             "Keadaan": kb.keadaan_batas,
-            "Tab": "+".join(kb.tab_desain),
+            **({} if hanya_hitung else {"Tab": "+".join(kb.tab_desain)}),
             "Deviasi": "YA" if kb.ada_deviasi else "",
-            "Isi": "  ".join(f"{b.anal},{b.load_case},{b.faktor:g}" for b in kb.baris),
+            "Isi": kb.isi(hanya_hitung),
         }
         for kb in paket.hasil.kombinasi
     ]
@@ -211,6 +213,8 @@ def _isi() -> None:
             )
 
     lap = paket.laporan
+    hanya_hitung = mode_hitung(paket.proyek)
+    jenis = "CSV, PDF" if hanya_hitung else "MCT, CSV, PDF"
     with ui.row().classes("w-full gap-3"):
         k.metrik(
             "Kombinasi",
@@ -218,9 +222,9 @@ def _isi() -> None:
             f"hash {paket.hash8}",
             "functions",
         )
-        k.metrik("Berkas", str(len(paket.berkas)), "MCT, CSV, PDF", "folder_zip")
+        k.metrik("Berkas", str(len(paket.berkas)), jenis, "folder_zip")
         k.metrik(
-            "Error", str(len(lap.error)), "memblokir impor" if lap.error else "tidak ada", "cancel"
+            "Error", str(len(lap.error)), "memblokir berkas" if lap.error else "tidak ada", "cancel"
         )
         k.metrik("Peringatan", str(len(lap.warning)), f"{len(lap.info)} info", "error")
 
@@ -257,7 +261,9 @@ def _isi() -> None:
     with k.kartu(
         "Rekap kombinasi",
         "list_alt",
-        bantuan="Satu baris per kombinasi, dengan tab tujuan dan deviasi.",
+        bantuan="Satu baris per kombinasi, dengan deviasi."
+        if hanya_hitung
+        else "Satu baris per kombinasi, dengan tab tujuan dan deviasi.",
     ):
         rekap = baris_rekap()
         if rekap:
@@ -281,7 +287,13 @@ def _kunci_isi() -> tuple[int, bool]:
 
 
 def halaman() -> None:
-    k.judul_halaman("Output", "Validasi, berkas MCT / CSV, dan laporan PDF", "inventory_2")
+    k.judul_halaman(
+        "Output",
+        "Validasi, berkas CSV, dan laporan PDF"
+        if SESI.hanya_hitung
+        else "Validasi, berkas MCT / CSV, dan laporan PDF",
+        "inventory_2",
+    )
     _isi()
     st = _st()
     st["kunci"] = _kunci_isi()

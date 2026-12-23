@@ -61,7 +61,7 @@ def _tombol() -> None:
     sibuk = SESI.sedang_generate
     with ui.row().classes("items-center gap-4"):
         ui.button(
-            "Sedang menyusun..." if sibuk else "Generate kombinasi dan MCT",
+            "Sedang menyusun..." if sibuk else shell.teks_generate(),
             icon="bolt",
             on_click=lambda: shell.aksi_generate(_st()["pdf"]),
         ).props(f"unelevated no-caps size=lg color=primary {'loading' if sibuk else ''}").classes(
@@ -74,9 +74,29 @@ def _tombol() -> None:
                 k.chip_status("perhatian", "input berubah sejak generate terakhir")
 
 
+def _opsi_mct() -> None:
+    opsi = SESI.proyek.opsi_kombinasi
+
+    @k.aman
+    def stempel(e: Any) -> None:
+        SESI.perbarui("opsi_kombinasi", sertakan_timestamp=not e.value)
+
+    ui.switch(
+        "Matikan stempel waktu di header MCT", value=not opsi.sertakan_timestamp
+    ).on_value_change(stempel).tooltip(
+        "Keluaran byte-identik untuk input yang sama - berguna saat membandingkan revisi."
+    )
+    ui.switch("Tulis *VERSION dan *UNIT", value=opsi.tulis_version_unit).on_value_change(
+        k.perbarui("opsi_kombinasi", "tulis_version_unit")
+    ).tooltip("Header versi dan satuan (kN, m) di awal setiap MCT")
+
+
 def halaman() -> None:
     k.judul_halaman(
-        "Generate", "Susun kombinasi SNI 1725 dan seluruh berkas MCT / CSV / PDF", "bolt"
+        "Generate",
+        "Susun kombinasi SNI 1725 dan seluruh berkas "
+        + ("CSV / PDF" if SESI.hanya_hitung else "MCT / CSV / PDF"),
+        "bolt",
     )
     opsi = SESI.proyek.opsi_kombinasi
     with k.kartu("Jalankan", "play_circle"):
@@ -85,7 +105,7 @@ def halaman() -> None:
                 "Lampiran matriks faktor di PDF", value=opsi.sertakan_matriks_pdf
             ).on_value_change(k.perbarui("opsi_kombinasi", "sertakan_matriks_pdf"))
             matriks.tooltip(
-                "Satu baris per kombinasi dengan kolom nama load case di MCT. Menambah puluhan "
+                "Satu baris per kombinasi dengan kolom nama load case. Menambah puluhan "
                 "halaman - matikan untuk laporan ringkas."
             )
 
@@ -98,18 +118,8 @@ def halaman() -> None:
             ).move(target_index=0)
             matriks.set_enabled(_st()["pdf"])
 
-            @k.aman
-            def stempel(e: Any) -> None:
-                SESI.perbarui("opsi_kombinasi", sertakan_timestamp=not e.value)
-
-            ui.switch(
-                "Matikan stempel waktu di header MCT", value=not opsi.sertakan_timestamp
-            ).on_value_change(stempel).tooltip(
-                "Keluaran byte-identik untuk input yang sama - berguna saat membandingkan revisi."
-            )
-            ui.switch("Tulis *VERSION dan *UNIT", value=opsi.tulis_version_unit).on_value_change(
-                k.perbarui("opsi_kombinasi", "tulis_version_unit")
-            ).tooltip("Header versi dan satuan (kN, m) di awal setiap MCT")
+            if not SESI.hanya_hitung:
+                _opsi_mct()
         _tombol()
     with k.kartu("Perkiraan jumlah kombinasi per kombinasi dasar", "bar_chart"):
         _estimasi()

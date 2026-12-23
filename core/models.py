@@ -13,12 +13,19 @@ import math
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_validator,
+    model_validator,
+)
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.23"
-TOOL_VERSION = "2.9.1"
+SCHEMA_VERSION = "1.24"
+TOOL_VERSION = "2.10.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -29,7 +36,7 @@ ModeReferensi = Literal["dua_tingkat", "dua_tingkat_penuh", "flat"]
 TabDesain = Literal["GEN", "CONC", "STEEL"]
 ModeGempa = Literal["response_spectrum", "static_equivalent"]
 TargetBebanTD = Literal["beamload", "pressure", "conload"]
-ModeLaluLintas = Literal["midas", "hitung"]
+ModeProyek = Literal["midas", "hitung"]
 SumberPanjang = Literal["model", "geometri"]
 BentukTB = Literal["merata", "terpusat"]
 TipeSegmen = Literal["lurus", "spiral", "busur"]
@@ -420,9 +427,6 @@ class ElemenModel(Basis):
 
 
 class BebanTD(Basis):
-    #: "midas" menulis beban ke MCT; "hitung" hanya menghitung besarannya, sehingga
-    #: isian yang menyangkut model (target, elemen, garis girder) diabaikan.
-    mode: ModeLaluLintas = "midas"
     target: TargetBebanTD = "beamload"
     elemen: ElemenTarget = Field(default_factory=ElemenTarget)
     #: Tabel panjang elemen hasil impor CSV dari model MIDAS.
@@ -710,6 +714,9 @@ class TekananTanah(Basis):
 class Proyek(Basis):
     schema_version: str = SCHEMA_VERSION
     tool_version: str = TOOL_VERSION
+    #: "midas" menghitung beban dan menulis MCT; "hitung" hanya menghitung beban, dan
+    #: isian yang menyangkut model MIDAS diabaikan (lihat :mod:`core.mode`).
+    mode: ModeProyek = "midas"
     meta: Meta = Field(default_factory=Meta)
     geometri: Geometri = Field(default_factory=Geometri)
     material: Material = Field(default_factory=Material)
@@ -746,6 +753,8 @@ class Proyek(Basis):
     #: dimigrasikan ke ``terpisah`` agar keluarannya tidak berubah.
     mode_prategang: ModePrategang = "total"
     audit: list[AuditEntry] = Field(default_factory=list)
+    #: Hash proyek asal; hanya terisi pada salinan :func:`core.mode.proyek_hitung`.
+    _hash_asal: str | None = PrivateAttr(default=None)
 
     # -- turunan -----------------------------------------------------------
     def aktif(self, kode: str) -> bool:
@@ -826,6 +835,8 @@ class Proyek(Basis):
     @property
     def hash8(self) -> str:
         """8 karakter pertama SHA-256 konfigurasi (PRD F-1.5)."""
+        if self._hash_asal is not None:
+            return self._hash_asal
         return hashlib.sha256(self.konfigurasi_kanonik().encode("utf-8")).hexdigest()[:8]
 
     # -- serialisasi -------------------------------------------------------

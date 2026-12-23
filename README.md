@@ -1,9 +1,19 @@
 # SNI-MCT Generator
 
-Generator kombinasi beban dan berkas **MCT** untuk **MIDAS Civil NX**, berdasarkan
+Menghitung beban jembatan dan menyusun kombinasinya, dengan berkas **MCT** untuk
+**MIDAS Civil NX** sebagai keluaran tambahan, berdasarkan
 **SNI 1725:2016 — Pembebanan untuk Jembatan** (rujukan gempa SNI 2833:2008), dengan
 ketentuan tambahan dari **Pedoman No. 13/P/BM/2025 — Penyelenggaraan Keamanan
 Jembatan Khusus**.
+
+Setiap proyek memakai salah satu dari dua mode, dipilih di halaman Proyek:
+
+| Mode | Keluaran |
+|---|---|
+| **Hitung beban saja** | besaran beban dan kombinasi sebagai CSV dan PDF; tidak perlu MIDAS |
+| **Hitung beban + MIDAS** (bawaan) | semuanya, ditambah berkas MCT siap impor |
+
+Lihat [Mode proyek](#mode-proyek).
 
 Menggantikan workbook `Form_Kombinasi_Beban_SNI_V0_5_(midas).xlsx`.
 
@@ -14,6 +24,8 @@ keluarannya identik.
 ---
 
 ## Apa yang dihasilkan
+
+Berkas `.mct` hanya ditulis pada mode *Hitung beban + MIDAS*.
 
 | Berkas | Isi |
 |---|---|
@@ -27,6 +39,7 @@ keluarannya identik.
 | `daftar_load_case.csv` | nama, tipe, deskripsi, pola bentang terbeban |
 | `beban_angin.csv` | V_DZ, P_D, dan beban garis EWS / EWL per sudut serang |
 | `beban_angin_elemen.csv` | tinggi bidang angin dan beban EWS di ujung I / J tiap elemen (mode tinggi dari penampang) |
+| `beban_lalu_lintas.csv` / `beban_lalu_lintas.pdf` | beban D, T, TB, TR, dan TP lengkap (hanya mode *Hitung beban saja*, menggantikan `beban_D.csv`) |
 | `spektrum.csv` | titik T - C_sm spektrum rencana dan saat konstruksi |
 | `tekanan_tanah.csv` | tekanan (kPa dan × lebar B, kN/m), gaya, lengan, momen, dan nilai terfaktor Tabel 5 tekanan tanah per varian (Aktif, Diam, Pasif, Vertikal) dan komponen (bila TA aktif) |
 | `tekanan_tanah_diagram.csv` | tekanan nominal per kedalaman tiap komponen (bila TA aktif) |
@@ -144,7 +157,7 @@ uv run ruff check . && uv run ruff format --check . && uv run mypy core report c
 
 ## Antarmuka
 
-Aplikasi [NiceGUI](https://nicegui.io) (paket `ui_nicegui/`): dua belas halaman di
+Aplikasi [NiceGUI](https://nicegui.io) (paket `ui_nicegui/`): tiga belas halaman di
 panel kiri, dikelompokkan menurut alur kerja (Data proyek, Beban, Kombinasi,
 Keluaran, Bantuan), masing-masing dengan status kelengkapan (lengkap, perlu
 perhatian, belum diisi, error) dan ringkasan satu baris. Chip di header menghitung
@@ -152,18 +165,19 @@ langkah yang perlu perhatian; klik untuk melihat daftarnya.
 
 | No | Halaman | Isi |
 |---|---|---|
-| 1 | Proyek | metadata dokumen, buka/simpan `.sniproj.json`, berkas terakhir, dasbor status |
+| 1 | Proyek | mode proyek, metadata dokumen, buka/simpan `.sniproj.json`, berkas terakhir, dasbor status |
 | 2 | Geometri & Material | bentang, lebar lantai (m), override jumlah lajur, potongan melintang interaktif, material, klasifikasi, faktor eta |
-| 3 | Load Case | tipe beban aktif, varian, nama, sumber statik / construction stage, `LCTYPE` / `ANAL`, mode prategang |
-| 4 | Beban Lalu Lintas | tabel elemen dari CSV / MCT model, BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
-| 5 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, timbunan geofoam (NCHRP 529), beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
-| 6 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
-| 7 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
-| 8 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
-| 9 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
-| 10 | Generate | perkiraan jumlah kombinasi, opsi keluaran, jalankan pipeline |
-| 11 | Output | validasi berfilter, simpan per berkas / folder / ZIP, pratinjau isi berkas, rekap kombinasi, pratinjau PDF |
-| 12 | Referensi | tabel SNI, tipe beban, glosarium token nama, versi dan asumsi terbuka |
+| 3 | Model MIDAS | elemen model dari MCT / CSV, garis girder, daftar elemen manual, dan beban yang memakainya; hanya pada mode *Hitung beban + MIDAS* |
+| 4 | Load Case | tipe beban aktif, varian, nama, sumber statik / construction stage, `LCTYPE` / `ANAL`, mode prategang |
+| 5 | Beban Lalu Lintas | BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
+| 6 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, timbunan geofoam (NCHRP 529), beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
+| 7 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
+| 8 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
+| 9 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
+| 10 | Faktor Beban | kombinasi dasar dan masa konstruksi, opsi ekspansi, tab desain, matriks Tabel 1, override beralasan |
+| 11 | Generate | perkiraan jumlah kombinasi, opsi keluaran, jalankan pipeline |
+| 12 | Output | validasi berfilter, simpan per berkas / folder / ZIP, pratinjau isi berkas, rekap kombinasi, pratinjau PDF |
+| 13 | Referensi | tabel SNI, tipe beban, glosarium token nama, versi dan asumsi terbuka |
 
 Pintasan: `Ctrl+K` palet perintah, `Ctrl+S` simpan, `Ctrl+O` buka, `Ctrl+G` generate.
 
@@ -188,13 +202,15 @@ Pintasan: `Ctrl+K` palet perintah, `Ctrl+S` simpan, `Ctrl+O` buka, `Ctrl+G` gene
   sisi), dan lebar terbeban B diisi dalam meter. Berkas proyek lama (skema 1.18 ke
   bawah, lebar bersih dan trotoar dalam mm) dikonversi otomatis saat dibuka. Batas
   Tabel 11 di berkas data tetap dalam mm seperti di SNI.
-- **Load Case.** Satu baris per tipe beban: saklar, nama di MIDAS, dan ringkasan.
+- **Load Case.** Satu baris per tipe beban: saklar, nama, dan ringkasan.
   Klik baris untuk membuka varian, sumber beban, dan kode MIDAS. Kelompok beban
   masa konstruksi tertutup selama tidak ada yang aktif.
 - **Halaman beban.** Geometri, Lalu Lintas, Angin, dan Gempa menaruh isian di kiri
   dan hasil di kanan; rumusnya ada di panel lipat *Dasar perhitungan*. Lalu Lintas
-  dan Faktor Beban dibagi per tab. Titik kuning pada tab *Elemen model* berarti
-  elemen sasaran beban belum ada.
+  dan Faktor Beban dibagi per tab.
+- **Model MIDAS.** Satu tempat untuk data model yang dipakai beban lalu lintas dan
+  angin. Kartu *Dipakai oleh* menunjukkan data yang diambil tiap beban dan apakah
+  sudah siap. Statusnya *opsional* bila tidak ada beban aktif yang memerlukannya.
 - **Tekanan Tanah.** Isian terbagi dalam lima tab di kiri; koefisien dan gambar di
   kanan tetap terlihat saat halaman digulir. Tab yang berisi nilai ditolak diberi
   titik merah, dan peringatan titik kuning. Diagram beban dapat diperbesar selebar
@@ -218,7 +234,7 @@ ditegakkan uji otomatis. Konsekuensinya mesin dapat diuji, dipanggil dari CLI,
 dan dibungkus antarmuka lain tanpa penulisan ulang.
 
 ```
-ui_nicegui/  antarmuka NiceGUI (12 halaman, perintah loadcomb-ui)
+ui_nicegui/  antarmuka NiceGUI (13 halaman, perintah loadcomb-ui)
 core/        mesin: model, pola, faktor, kombinasi, gempa, validasi, penulis MCT
 report/      CSV + PDF (Typst)
 data/        sni1725_2016.yaml, sni2833_2016.yaml  <- seluruh angka SNI ada di sini
@@ -414,7 +430,7 @@ dapat menyebut **elemen mana** yang dibebani pada tiap pola papan catur.
 Akibatnya seluruh pola memakai daftar elemen yang sama, dan beban terpusat BGT
 mendarat di setiap elemen.
 
-Impor tabel elemen di halaman **Beban Lalu Lintas**, dari salah satu sumber:
+Impor tabel elemen di halaman **Model MIDAS**, dari salah satu sumber:
 
 | Sumber | Isi | Yang diperoleh |
 |---|---|---|
@@ -425,7 +441,7 @@ Untuk MCT, ketik **daftar elemen** lantai jembatan dengan sintaks MIDAS
 (`1001to1083`, `to` / `by`) agar elemen pilar, perletakan, dan cross beam tidak
 ikut; kosong berarti semua elemen BEAM. Tinggi penampang = Y maks − Y min
 poligon luar (`OPOLY=YES` ujung I, `OPOLY=NO` ujung J), jadi sudah termasuk
-kemiringan melintang lantai (OQ-20). Kotak centang *Pakai tinggi penampang MCT
+kemiringan melintang lantai (OQ-20). Kotak centang *Pakai tinggi penampang
 untuk beban angin* (bawaan aktif) langsung mengalihkan sumber tinggi angin di
 halaman Beban Angin ke "dari penampang".
 
@@ -461,27 +477,39 @@ dipilih pengguna:
 | `geometri` | angka halaman Geometri apa adanya | sama |
 
 Apa pun setelannya, **daftar elemen yang dibebani selalu dari tabel elemen**.
-Halaman 6 menyandingkan kedua angka per bentang beserta selisihnya, dan
+Halaman Model MIDAS menyandingkan kedua angka per bentang beserta selisihnya, dan
 validator **V-23** memperingatkan bila Σ L menyimpang lebih dari 0,5 % atau ada
 bentang yang tidak kebagian elemen. **V-22** menolak nomor elemen duplikat;
 **V-24** mengingatkan bila tabel maupun daftar manual sama-sama kosong.
 
 ---
 
-## Menghitung beban lalu lintas tanpa MIDAS
+## Mode proyek
 
-Pemilih di atas halaman **Beban Lalu Lintas** menyediakan dua mode (`beban_td.mode`,
-skema 1.21):
+Pemilih *Keluaran yang dibutuhkan* di halaman **Proyek** (`mode`, skema 1.24) berlaku untuk
+seluruh proyek dan terlihat sebagai chip di header. Berganti mode tidak menghapus isian apa
+pun. CLI mengikuti mode di berkas proyek.
 
-| Mode | Kegunaan |
-|---|---|
-| **Untuk MIDAS** (bawaan) | beban ditulis ke elemen model lewat `02_beban_TD.mct` |
-| **Hitung beban saja** | hanya besaran bebannya, sebagai tabel, CSV, dan PDF ringkas |
+Pada mode **Hitung beban saja**:
 
-Pada mode hitung, isian yang menyangkut model (target, elemen, garis girder) disembunyikan
-tetapi nilainya tetap tersimpan. Panjang bentang selalu dari halaman Geometri & Material, dan
-kelima beban dihitung apa pun saklarnya di halaman Load Case. **Unduh CSV** dan **Unduh PDF**
-tidak perlu Generate.
+- **Lalu lintas:** panjang bentang dari halaman Geometri & Material, satu garis beban untuk
+  seluruh lebar jembatan.
+- **Angin:** kN/m sepanjang jembatan dengan tinggi H isian manual.
+- **Kombinasi:** merujuk load case langsung, tanpa combo perantara, construction stage, dan
+  load case response spectrum. Jumlah, nama, dan faktornya sama dengan mode MIDAS.
+- **Isian khusus MIDAS** (halaman Model MIDAS, target beban, garis girder, arah DIR, `LCTYPE` / `ANAL`, nama load case
+  RS, tab desain) disembunyikan.
+- **Generate** menulis CSV, PDF, dan berkas proyek tanpa `.mct`; validator **V-49** (info)
+  mengingatkannya, dan pemeriksaan yang hanya menyangkut MCT dilewati.
+
+Berkas skema 1.23 ke bawah yang lalu lintasnya memakai mode hitung (`beban_td.mode`) dibuka
+sebagai proyek mode hitung, jadi MCT lainnya juga tidak ditulis sampai modenya diganti. Berkas
+lain tetap pada mode MIDAS.
+
+### Beban lalu lintas pada mode hitung
+
+Kelima beban dihitung apa pun saklarnya di halaman Load Case. **Unduh CSV** dan **Unduh PDF**
+di halaman Beban Lalu Lintas tidak perlu Generate.
 
 | Beban | Pasal | Hasil |
 |---|---|---|
@@ -496,12 +524,8 @@ Truk T memakai gandar 50, 225, dan 225 kN dengan FBD 30 %: roda belakang menjadi
 dan 1,0 untuk dua lajur atau lebih.
 
 Semua angka adalah **beban nominal** untuk seluruh lebar jembatan, belum dikali faktor beban.
-Momen, geser, dan reaksi tidak dihitung.
-
-Generate tetap bisa dipakai pada mode ini, tetapi `02_beban_TD.mct` tidak ditulis; validator
-**V-49** (info) mengingatkannya. Pemeriksaan yang hanya menyangkut penulisan ke elemen (V-22
-s.d. V-26 dan V-29) dilewati, kecuali nomor elemen ganda (V-22) selama beban angin aktif.
-TT dan TP hanya dihitung di mode ini, tidak ikut MCT dan laporan lengkap.
+Momen, geser, dan reaksi tidak dihitung. TT dan TP hanya ada di `beban_lalu_lintas.csv` /
+`.pdf`, tidak ikut MCT dan laporan lengkap.
 
 ---
 
@@ -711,7 +735,8 @@ perkerasan, garis galian beserta kemiringannya (V : H), dan arah P_A.
 
 ### Lembar hitung (calculation sheet)
 
-**Unduh Typst** dan **Unduh PDF** di atas halaman Tekanan Tanah menghasilkan lembar hitung
+Lembar hitung juga tersedia untuk [Beban Angin](#lembar-hitung-beban-angin). **Unduh Typst**
+dan **Unduh PDF** di atas halaman Tekanan Tanah menghasilkan lembar hitung
 dengan tata letak kft-calc: kop, kolom catatan di kanan, lalu setiap langkah berupa rumus,
 substitusi angka, dan hasil beserta rujukan pasalnya. Tidak perlu Generate, dan semua varian
 yang tampil di halaman ikut dihitung.
@@ -891,7 +916,7 @@ bentang (3,11 m):
 ujung elemen. Elemen tanpa tinggi penampang memakai H manual bila diisi; bila
 tidak, elemen itu tidak dibebani EWS. EWL tidak bergantung tinggi penampang.
 Tabel per elemen ada di halaman Beban Angin, laporan PDF, dan `beban_angin_elemen.csv`.
-Halaman 7 dan laporan PDF juga menampilkan **grafik profil**: tinggi bidang angin
+Halaman Beban Angin dan laporan PDF juga menampilkan **grafik profil**: tinggi bidang angin
 H dan beban w EWS sepanjang jembatan, dengan batas bentang dan garis minimum
 4,4 kN/m, sehingga bentuk beban di sekitar pilar dapat diperiksa sekilas.
 
@@ -920,7 +945,7 @@ aktif tanpa EQK, atau EQK memakai RS sementara respons spektra nonaktif.
 
 ### Kombinasi masa konstruksi (AASHTO 5.12.5.3)
 
-Halaman 4, bagian **Kombinasi masa konstruksi**: centang *Tinjau masa
+Halaman Faktor Beban, bagian **Kombinasi masa konstruksi**: centang *Tinjau masa
 konstruksi* lalu pilih edisi AASHTO LRFD (bawaan 2020). Beban konstruksi
 diaktifkan di halaman Load Case (kelompok *Beban masa konstruksi*) dan besarannya
 dimodelkan sendiri di MIDAS:
@@ -978,7 +1003,7 @@ EWS (umumnya sudah termasuk barrier) karena *H manual saat konstruksi* kosong.
 
 ### Komponen bangunan atas (Tabel 29)
 
-Halaman 7 menyediakan pilihan komponen bangunan atas yang menentukan tekanan
+Halaman Beban Angin menyediakan pilihan komponen bangunan atas yang menentukan tekanan
 angin dasar P_B, kolom Tabel 30 untuk sudut serang, dan gaya minimum
 Ps.9.6.1.1:
 
@@ -992,6 +1017,24 @@ Tabel 30 tidak memuat permukaan datar, sehingga rasio lateral/longitudinal per
 sudut diambil dari kolom gelagar. SNI tidak menyebut minimum untuk permukaan
 datar; tools memakai 4,4 kN/m seperti balok (konservatif). Komponen yang dipilih
 dan P_B sudut 0 dicatat di header `04_beban_angin.mct`.
+
+### Lembar hitung Beban Angin
+
+**Unduh Typst** dan **Unduh PDF** di atas halaman Beban Angin menghasilkan lembar hitung
+dengan kop dan tata letak yang sama seperti lembar Tekanan Tanah, tanpa perlu Generate dan pada
+kedua mode proyek. Hanya beban yang aktif (EWS, EWL, EWK) yang ditulis.
+
+- **Langkah:** V_DZ, tekanan tiap sudut serang, tinggi H, pembesar minimum k, dan beban garis.
+  Tekanan ditulis dalam kPa agar hasilnya langsung kN/m.
+- **H dari penampang model:** langkah lengkap ditulis untuk titik dengan H terbesar dan
+  terkecil, ditambah grafik profil dan tabel seluruh elemen.
+- **Gaya total:** beban garis dikali panjang, per bentang dan per sudut serang (kN), agar dapat
+  dibandingkan dengan jumlah reaksi tumpuan. Panjangnya dari tabel elemen, atau dari Geometri
+  bila tabel kosong.
+- **Rekapitulasi:** beban nominal, nilai bertanda tiap varian load case, dan beban terfaktor
+  pada kombinasi yang aktif.
+- **Kolom kanan:** OK / NOT OK untuk rentang V_B, dan MINIMUM bila gaya minimum SNI yang
+  menentukan.
 
 ### Varian sudut serang
 
@@ -1116,7 +1159,7 @@ Sumber diatur per beban di UI halaman **Load Case**:
 
 ### Faktor beban SH (susut & rangkak)
 
-Halaman 4, *Opsi ekspansi*, menyediakan tiga pilihan faktor SH pada keadaan batas
+Halaman Faktor Beban, *Opsi ekspansi*, menyediakan tiga pilihan faktor SH pada keadaan batas
 ultimit dan ekstrem (layan selalu 1,0):
 
 | Pilihan | Ultimit maks / min | Acuan |
@@ -1133,7 +1176,7 @@ satu kolom 0,50 / 1,20).
 
 ### Mode prategang
 
-Halaman 2 menyediakan dua pilihan, sesuai cara model dibuat:
+Halaman Load Case menyediakan dua pilihan, sesuai cara model dibuat:
 
 | Mode | Untuk model | Combo perantara | Isi |
 |---|---|---|---|
@@ -1318,8 +1361,8 @@ Tabel contoh PRD §7.1 menuliskan `q = 9,000 kPa` untuk pola `001` dan `100`
 
 ## Disclaimer
 
-> Perangkat ini adalah alat bantu penyusunan kombinasi dan input pembebanan untuk
-> MIDAS Civil, disusun berdasarkan SNI 1725:2016. Perangkat ini **tidak
+> Perangkat ini adalah alat bantu perhitungan beban, penyusunan kombinasi, dan input
+> pembebanan MIDAS Civil, disusun berdasarkan SNI 1725:2016. Perangkat ini **tidak
 > menggantikan** pertimbangan teknis perencana. Seluruh load case, faktor beban,
 > kombinasi, dan hasil analisis wajib diverifikasi oleh perencana yang berkompeten
 > sebelum digunakan untuk perencanaan. Penyusun tidak bertanggung jawab atas

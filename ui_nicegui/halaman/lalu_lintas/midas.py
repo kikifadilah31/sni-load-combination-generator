@@ -1,4 +1,4 @@
-"""Mode "Untuk MIDAS": beban lajur D, rem, dan sentrifugal ditulis ke elemen model."""
+"""Mode "Hitung beban + MIDAS": beban lajur D, rem, dan sentrifugal ditulis ke elemen model."""
 
 from __future__ import annotations
 
@@ -10,16 +10,13 @@ from nicegui import ui
 from core.combos import daftar_pola_proyek
 from core.label import (
     LABEL_BENTUK_TB,
-    LABEL_MODE_ELEMEN,
     LABEL_RADIUS_PENENTU,
     LABEL_SISI,
     LABEL_SUMBER_PANJANG,
     LABEL_TARGET_TD,
 )
-from core.loads.elemen import baca_csv, ringkas
 from core.loads.lane_d import (
     HasilPola,
-    elemen_proyek,
     hitung_proyek,
     jumlah_lajur_rem,
     jumlah_lajur_tr,
@@ -29,57 +26,19 @@ from core.loads.lane_d import (
     ringkas_alinemen,
 )
 from core.loads.lane_d import fbd as hitung_fbd
-from core.loads.model_mct import baca_mct, dekode
 from ui_nicegui import komponen as k
 from ui_nicegui import shell
 from ui_nicegui.halaman.lalu_lintas.bersama import (
-    TIPE_CSV,
-    _aman_impor,
     _lajur,
-    _teks,
     isian_alinemen,
 )
+from ui_nicegui.halaman.model import baris_model
 from ui_nicegui.state import SESI
-
-TIPE_MCT = ("MIDAS MCT (*.mct)", "Semua berkas (*.*)")
 
 
 def _st() -> dict[str, Any]:
     """Pilihan tampilan per tab (bukan bagian proyek)."""
-    return k.state_halaman("lalu_lintas", {"pakai_tinggi": True})
-
-
-# ---------------------------------------------------------------------------
-# Impor (fungsi murni terhadap SESI - dipakai tombol dan uji)
-# ---------------------------------------------------------------------------
-def impor_csv_elemen(teks: str) -> str:
-    """Impor tabel panjang elemen dari CSV (kolom No, Type, L)."""
-    elemen = baca_csv(teks)
-    SESI.perbarui("beban_td", elemen_model=elemen)
-    return f"{len(elemen)} elemen diimpor, total {sum(e.panjang_m for e in elemen):g} m."
-
-
-def impor_mct_model(data: bytes, daftar: str, pakai_tinggi: bool) -> tuple[str, list[str]]:
-    """Impor elemen, panjang, dan tinggi penampang dari MCT model.
-
-    Mengembalikan pesan sukses dan daftar peringatan dari pembaca MCT.
-    """
-    hasil = baca_mct(dekode(data), daftar)
-    SESI.perbarui("beban_td", elemen_model=hasil.elemen, daftar_elemen_mct=daftar)
-    ke_penampang = pakai_tinggi and hasil.bertinggi > 0
-    if ke_penampang:
-        SESI.perbarui("beban_angin", sumber_tinggi="penampang")
-    pesan = (
-        f"{len(hasil.elemen)} elemen diimpor dari MCT, total "
-        f"{sum(e.panjang_m for e in hasil.elemen):g} m; {hasil.bertinggi} elemen dengan "
-        "tinggi penampang."
-    )
-    if ke_penampang:
-        pesan += (
-            " Beban angin kini memakai tinggi penampang - isi tinggi tambahan "
-            "barrier/railing di halaman Beban Angin."
-        )
-    return pesan, list(hasil.peringatan)
+    return k.state_halaman("lalu_lintas", {})
 
 
 def _hasil_pola() -> list[HasilPola]:
@@ -118,99 +77,6 @@ def _nonaktif(kode: str, segarkan: Callable[[], Any]) -> None:
 # ---------------------------------------------------------------------------
 # Bagian halaman
 # ---------------------------------------------------------------------------
-@ui.refreshable
-def _tabel_elemen() -> None:
-    elemen = elemen_proyek(SESI.proyek)
-    if not SESI.proyek.beban_td.elemen_model:
-        ui.label("Tabel elemen belum diimpor.").classes("teks-sub")
-        return
-    baris = [
-        {
-            "No": e.id,
-            "Type": e.tipe,
-            "L (m)": e.panjang_m,
-            "Section": "" if e.penampang is None else e.penampang,
-            "H_I (m)": "" if e.tinggi_i_m is None else round(e.tinggi_i_m, 4),
-            "H_J (m)": "" if e.tinggi_j_m is None else round(e.tinggi_j_m, 4),
-            "Bentang": e.bentang or 0,
-        }
-        for e in elemen
-    ]
-
-    @k.aman
-    def simpan(rows: list[dict[str, Any]]) -> None:
-        peta = {
-            int(r["No"]): (int(r["Bentang"]) if float(r.get("Bentang") or 0) > 0 else None)
-            for r in rows
-        }
-        model = SESI.proyek.beban_td.elemen_model
-        SESI.perbarui(
-            "beban_td",
-            elemen_model=[
-                e.model_copy(update={"bentang": peta.get(e.id, e.bentang)}) for e in model
-            ],
-        )
-
-    tetap = {"editable": False}
-    k.tabel_edit(
-        [
-            {"field": "No", **tetap, "width": 90},
-            {"field": "Type", **tetap, "width": 90},
-            {"field": "L (m)", **tetap, "width": 100},
-            {"field": "Section", **tetap, "width": 100},
-            {"field": "H_I (m)", **tetap, "width": 100},
-            {"field": "H_J (m)", **tetap, "width": 100},
-            {
-                "field": "Bentang",
-                "cellDataType": "number",
-                "width": 110,
-                "headerTooltip": "Koreksi bila pembagian otomatis meleset. 0 = otomatis.",
-            },
-        ],
-        baris,
-        simpan,
-        tinggi="h-64",
-    )
-
-
-@ui.refreshable
-def _banding() -> None:
-    p = SESI.proyek
-    td = p.beban_td
-    elemen = elemen_proyek(p)
-    if elemen:
-        with ui.row().classes("w-full gap-3"):
-            k.metrik("Jumlah elemen", str(len(elemen)), ikon="tag")
-            k.metrik("ΣL elemen", f"{sum(e.panjang_m for e in elemen):g} m", ikon="straighten")
-            k.metrik(
-                "Σ bentang (Geometri)", f"{sum(p.geometri.bentang_m):g} m", ikon="architecture"
-            )
-        ui.label("Panjang bentang: model vs halaman Geometri").classes("text-sm font-medium")
-        k.tabel(ringkas(elemen, p.geometri.bentang_m), tinggi="h-44", flex=1)
-    elif not td.elemen.nilai:
-        ui.label(
-            "Tabel panjang elemen belum diimpor dan daftar elemen manual kosong. MCT beban akan "
-            "memuat penanda <ISI_DAFTAR_ELEMEN> yang harus diganti manual sebelum impor."
-        ).classes("text-sm text-warning")
-    else:
-        ui.label(
-            "Tanpa tabel panjang elemen, seluruh pola memakai daftar elemen yang sama dan BGT "
-            "jatuh di setiap elemen. Impor CSV/MCT agar tiap pola membebani bentangnya sendiri."
-        ).classes("teks-sub")
-    s = (
-        ui.select(
-            LABEL_SUMBER_PANJANG,
-            label="Sumber panjang bentang untuk L (rumus BTR)",
-            value=td.sumber_panjang_bentang,
-        )
-        .classes("w-full max-w-xl")
-        .on_value_change(k.perbarui("beban_td", "sumber_panjang_bentang"))
-    )
-    s.tooltip("Menentukan angka L pada rumus BTR saja; elemen yang dibebani selalu dari tabel.")
-    if not elemen:
-        s.disable()
-
-
 @ui.refreshable
 def _hasil() -> None:
     p = SESI.proyek
@@ -358,21 +224,16 @@ def _kartu_target() -> None:
             ui.input("Arah beban", value=td.arah).props("debounce=600").on_value_change(
                 k.perbarui("beban_td", "arah")
             ).tooltip("mis. GZ untuk global sumbu Z")
-            ui.number(
-                "Jumlah garis girder",
-                value=td.jumlah_garis_girder,
-                min=1,
-                max=50,
-                step=1,
-                format="%d",
-            ).props("debounce=500").on_value_change(
-                lambda e: (
-                    k.aman(SESI.perbarui)("beban_td", jumlah_garis_girder=int(e.value))
-                    if e.value
-                    else None
-                )
-            ).tooltip("Beban dibagi rata ke sejumlah garis ini.")
-        with ui.row().classes("w-full items-center gap-4 no-wrap"):
+            sumber = ui.select(
+                LABEL_SUMBER_PANJANG,
+                label="Sumber panjang bentang untuk L (rumus BTR)",
+                value=td.sumber_panjang_bentang,
+            ).on_value_change(k.perbarui("beban_td", "sumber_panjang_bentang"))
+            sumber.tooltip(
+                "Menentukan angka L pada rumus BTR saja; elemen yang dibebani selalu dari tabel."
+            )
+            sumber.set_enabled(bool(td.elemen_model))
+        with ui.row().classes("w-full items-center gap-4 no-wrap mt-4"):
             ui.label("Posisi BGT").classes("text-sm whitespace-nowrap").tooltip(
                 "Rasio terhadap panjang bentang"
             )
@@ -413,40 +274,6 @@ def _kartu_target() -> None:
                 )
             )
             lebar.set_enabled(td.lebar_terbeban_m is not None)
-
-
-def _kartu_identifikasi() -> None:
-    td = SESI.proyek.beban_td
-    with k.kartu(
-        "Identifikasi elemen / node",
-        "ads_click",
-        bantuan="Dipakai hanya bila tabel panjang elemen kosong. Nama Structure Group masuk ke "
-        "field GROUP; "
-        "ELEM_LIST selalu berisi nomor elemen.",
-    ):
-        ui.select(
-            LABEL_MODE_ELEMEN, label="Cara menunjuk sasaran beban", value=td.elemen.mode
-        ).classes("w-full max-w-xl").on_value_change(
-            lambda e: k.aman(SESI.perbarui)(
-                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "mode": e.value}
-            )
-        )
-
-        @k.aman
-        def nilai_elemen(e: Any) -> None:
-            teks = str(e.value or "")
-            nilai = [
-                x.strip() for x in teks.replace("\n", ",").replace(" ", ",").split(",") if x.strip()
-            ]
-            SESI.perbarui(
-                "beban_td", elemen={**SESI.proyek.beban_td.elemen.model_dump(), "nilai": nilai}
-            )
-
-        ui.textarea(
-            "Daftar sasaran",
-            value=", ".join(td.elemen.nilai),
-            placeholder="GIRDER_S1, GIRDER_S2  atau  101, 102, 103to120",
-        ).props("autogrow debounce=700").classes("w-full").on_value_change(nilai_elemen)
         ui.switch(
             "BGT kedua untuk momen negatif",
             value=td.bgt_kedua_untuk_momen_negatif,
@@ -473,77 +300,8 @@ def _tab_lajur() -> None:
     with k.tata_letak() as (kiri, kanan):
         with kiri:
             _kartu_target()
-            _kartu_identifikasi()
         with kanan:
             _kartu_hasil()
-
-
-def _tab_elemen() -> None:
-    td = SESI.proyek.beban_td
-    with k.kartu(
-        "Tabel panjang elemen model",
-        "table_rows",
-        bantuan="Impor MCT model (berisi `*NODE`, `*ELEMENT`, `*SECT-PSCVALUE`) atau CSV "
-        "panjang elemen (kolom No, Type, L). Dari tabel ini tools tahu elemen milik bentang "
-        "mana, sehingga tiap pola "
-        "membebani bentangnya sendiri dan BGT jatuh satu kali per bentang. MCT juga memberi tinggi "
-        "penampang ujung I / J untuk beban angin trapezoidal.",
-    ):
-        daftar = (
-            ui.input(
-                "Daftar elemen dari MCT",
-                value=td.daftar_elemen_mct,
-                placeholder="mis. 1001to1083 - kosong = semua elemen BEAM",
-            )
-            .classes("w-full max-w-xl")
-            .tooltip(
-                "Elemen lantai jembatan, sintaks MIDAS (to / by). Pilar, perletakan, dan "
-                "cross beam "
-                "sebaiknya tidak ikut."
-            )
-        )
-        with ui.row().classes("gap-2 items-center"):
-            ui.button(
-                "Impor MCT model",
-                icon="upload_file",
-                on_click=_aman_impor(
-                    "Impor MCT model",
-                    TIPE_MCT,
-                    ".mct",
-                    lambda d: impor_mct_model(
-                        d, (daftar.value or "").strip(), _st()["pakai_tinggi"]
-                    ),
-                    _tabel_elemen.refresh,
-                ),
-            ).props("unelevated no-caps color=primary")
-            ui.button(
-                "Impor CSV panjang elemen",
-                icon="upload_file",
-                on_click=_aman_impor(
-                    "Impor panjang elemen",
-                    TIPE_CSV,
-                    ".csv",
-                    lambda d: (impor_csv_elemen(_teks(d)), []),
-                    _tabel_elemen.refresh,
-                ),
-            ).props("outline no-caps")
-
-            @k.aman
-            def kosongkan() -> None:
-                SESI.perbarui("beban_td", elemen_model=[])
-                _tabel_elemen.refresh()
-
-            ui.button("Kosongkan tabel", icon="delete_sweep", on_click=kosongkan).props(
-                "flat no-caps color=negative"
-            )
-        ui.checkbox("Pakai tinggi penampang MCT untuk beban angin").bind_value(
-            _st(), "pakai_tinggi"
-        ).tooltip(
-            "Bila MCT memuat tinggi penampang, sumber tinggi bidang angin diset 'dari penampang' "
-            "sehingga EWS ditulis trapezoidal per elemen."
-        )
-        _tabel_elemen()
-        _banding()
 
 
 def _tab_rem() -> None:
@@ -571,27 +329,19 @@ def _tab_sentrifugal() -> None:
 
 
 def isi() -> None:
-    """Isi halaman pada mode "Untuk MIDAS"."""
+    """Isi halaman pada mode "Hitung beban + MIDAS"."""
     if not SESI.proyek.aktif("TD"):
         _nonaktif("TD", ui.navigate.reload)
         return
-    tanda = k.tab_halaman(
+    baris_model()
+    k.tab_halaman(
         _st(),
         {
             "lajur": ("Beban lajur D", "view_week", _tab_lajur),
-            "elemen": ("Elemen model", "table_rows", _tab_elemen),
             "rem": ("Gaya rem", "do_not_step", _tab_rem),
             "sentrifugal": ("Gaya sentrifugal", "turn_right", _tab_sentrifugal),
         },
     )
     k.panel_rumus(("q_btr", "w_btr", "p_bgt", "fbd", "tb", "tr"), "SNI 1725 Ps.8.3 - 8.8")
-
-    def tandai() -> None:
-        # Tanpa tabel elemen maupun daftar manual, MCT beban belum bisa diimpor.
-        p = SESI.proyek
-        tanda["elemen"].set_visibility(not elemen_proyek(p) and not p.beban_td.elemen.nilai)
-
-    tandai()
-    SESI.dengar_untuk(tanda["elemen"], tandai)
-    for fungsi in (_banding.refresh, _hasil.refresh, _tb_hasil.refresh, _tr_hasil.refresh):
+    for fungsi in (_hasil.refresh, _tb_hasil.refresh, _tr_hasil.refresh):
         SESI.dengar(fungsi)

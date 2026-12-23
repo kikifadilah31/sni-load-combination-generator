@@ -16,13 +16,19 @@ from core.loads.angin import rekap_angin, rekap_angin_elemen
 from core.loads.lalu_lintas import daftar_nilai_csv
 from core.loads.lane_d import HasilPola
 from core.loads.tanah import LABEL_KOMPONEN, diagram_kedalaman, rekap_tanah
+from core.mode import mode_hitung
 from core.models import Proyek
 from core.validate import LaporanValidasi
 
+#: Kolom yang hanya berarti di MIDAS; tidak ditulis pada mode hitung beban saja.
+KOLOM_MIDAS = frozenset({"lctype", "anal", "tab_desain"})
 
-def _tulis(baris: list[dict[str, Any]], kolom: list[str]) -> str:
+
+def _tulis(baris: list[dict[str, Any]], kolom: list[str], hanya_hitung: bool = False) -> str:
+    if hanya_hitung:
+        kolom = [k for k in kolom if k not in KOLOM_MIDAS]
     buf = io.StringIO(newline="")
-    penulis = csv.DictWriter(buf, fieldnames=kolom, lineterminator="\r\n")
+    penulis = csv.DictWriter(buf, fieldnames=kolom, lineterminator="\r\n", extrasaction="ignore")
     penulis.writeheader()
     penulis.writerows(baris)
     return buf.getvalue()
@@ -68,7 +74,7 @@ def rekap_kombinasi(hasil: Hasil) -> str:
                     "hash_konfig": hash8,
                 }
             )
-    return _tulis(baris, kolom)
+    return _tulis(baris, kolom, mode_hitung(hasil.proyek))
 
 
 def matriks_kombinasi(hasil: Hasil) -> str:
@@ -90,7 +96,7 @@ def matriks_kombinasi(hasil: Hasil) -> str:
         for b in k.baris:
             isi[b.load_case] = f"{b.faktor:.4f}"
         baris.append(isi)
-    return _tulis(baris, kolom)
+    return _tulis(baris, kolom, mode_hitung(hasil.proyek))
 
 
 def daftar_load_case(hasil: Hasil, hasil_pola: list[HasilPola] | None = None) -> str:
@@ -119,6 +125,8 @@ def daftar_load_case(hasil: Hasil, hasil_pola: list[HasilPola] | None = None) ->
             isi = f"w = {h.w_btr_per_garis:.4f} kN/m"
         elif h is not None and lc.komponen == "BGT":
             isi = f"P = {h.p_bgt_per_garis:.4f} kN"
+        elif h is not None and lc.kode == "TD":
+            isi = f"w = {h.w_btr_per_garis:.4f} kN/m; P = {h.p_bgt_per_garis:.4f} kN"
         baris.append(
             {
                 "nama": lc.nama,
@@ -152,7 +160,7 @@ def daftar_load_case(hasil: Hasil, hasil_pola: list[HasilPola] | None = None) ->
                 "hash_konfig": hash8,
             }
         )
-    return _tulis(baris, kolom)
+    return _tulis(baris, kolom, mode_hitung(hasil.proyek))
 
 
 def beban_d(hasil_pola: list[HasilPola], proyek: Proyek) -> str:

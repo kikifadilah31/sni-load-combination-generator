@@ -328,8 +328,9 @@ def rumus(kunci: str, keterangan: bool = True) -> None:
         ui.html(svg_rumus(kunci, ukuran_pt=12, warna="#111827"), sanitize=False).classes(
             "rumus w-full flex justify-center py-1"
         )
-        if keterangan and r.keterangan:
-            ui.label(r.keterangan).classes("teks-bantu")
+        teks = r.keterangan_untuk(SESI.hanya_hitung)
+        if keterangan and teks:
+            ui.label(teks).classes("teks-bantu")
 
 
 def panel_rumus(daftar: Iterable[str], rujukan: str, judul: str = "Dasar perhitungan") -> None:

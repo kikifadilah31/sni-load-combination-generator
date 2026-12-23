@@ -8,11 +8,12 @@ laporan PDF dan CSV; MCT tidak berubah.
 
 from __future__ import annotations
 
-from nicegui import run, ui
+from nicegui import ui
 
 from report.lembar_tanah import sumber_lembar_tanah
+from report.pdf import buat_pdf_tekanan_tanah
 from ui_nicegui import komponen as k
-from ui_nicegui import shell
+from ui_nicegui.halaman.lembar import baris_unduh
 from ui_nicegui.halaman.tanah import beban, isian, tabel_bantu
 from ui_nicegui.halaman.tanah.beban import SKRIP_PROBE, _klik_probe, _pakai_elevasi
 from ui_nicegui.halaman.tanah.dasar import tampilan
@@ -61,40 +62,6 @@ def _aktifkan() -> None:
     SESI.ubah(lambda p: setattr(p.load_cases["TA"], "aktif", True))
 
 
-async def _unduh_typst() -> None:
-    p = SESI.proyek
-    sumber = sumber_lembar_tanah(p)
-    await shell.simpan_bytes(f"tekanan_tanah_{p.hash8}.typ", sumber.encode("utf-8"))
-
-
-async def _unduh_pdf(tombol: ui.button) -> None:
-    from report.pdf import buat_pdf_tekanan_tanah
-
-    p = SESI.proyek
-    tombol.props("loading")
-    try:
-        isi_pdf = await run.io_bound(buat_pdf_tekanan_tanah, p)
-    except Exception as exc:
-        ui.notify(f"PDF gagal dibuat: {exc}", type="negative", multi_line=True)
-        return
-    finally:
-        tombol.props(remove="loading")
-    await shell.simpan_bytes(f"tekanan_tanah_{p.hash8}.pdf", isi_pdf)
-
-
-def _baris_unduh() -> None:
-    with ui.row().classes("w-full items-center gap-3"):
-        ui.label(
-            "Lembar hitung memuat rumus, substitusi, dan hasil setiap langkah. "
-            "Isian kopnya ada di halaman Proyek."
-        ).classes("teks-bantu flex-1 min-w-[260px]")
-        ui.button("Unduh Typst", icon="code", on_click=_unduh_typst).props("outline no-caps").mark(
-            "tanah-typst"
-        )
-        pdf = ui.button("Unduh PDF", icon="picture_as_pdf").props("unelevated no-caps")
-        pdf.on_click(lambda: _unduh_pdf(pdf)).mark("tanah-pdf")
-
-
 def halaman() -> None:
     st = tampilan()
     for kunci in ("galat", "isian", "kontrol", "tanda"):
@@ -114,7 +81,13 @@ def halaman() -> None:
         "Aktifkan TA",
         _aktifkan,
     ).mark("tanah-nonaktif")
-    _baris_unduh()
+    baris_unduh(
+        "tekanan_tanah",
+        "tanah",
+        lambda: SESI.proyek,
+        sumber_lembar_tanah,
+        buat_pdf_tekanan_tanah,
+    )
 
     with ui.column().classes("w-full gap-5") as isi:
         with k.tata_letak() as (kiri, kanan):

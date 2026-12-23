@@ -13,9 +13,9 @@ from dataclasses import dataclass, field
 from datetime import datetime
 
 from core.combos import Hasil, generate
-from core.loads.lalu_lintas import hitung_sesuai_mode
-from core.loads.lane_d import HasilPola
-from core.mct.writer import Berkas, tulis_semua
+from core.loads.lane_d import HasilPola, hitung_proyek
+from core.mct.writer import tulis_semua
+from core.mode import mode_hitung, proyek_efektif
 from core.models import Proyek
 from core.validate import LaporanValidasi, validasi
 from report import csv as csv_report
@@ -25,6 +25,7 @@ from report import csv as csv_report
 class Paket:
     """Seluruh keluaran satu kali generate."""
 
+    #: Proyek yang dihitung; pada mode hitung isian modelnya sudah dinetralkan.
     proyek: Proyek
     hasil: Hasil
     hasil_pola: list[HasilPola]
@@ -59,9 +60,15 @@ def jalankan(
     waktu: datetime | None = None,
     sertakan_pdf: bool = True,
 ) -> Paket:
-    """Jalankan pipeline lengkap dan kembalikan seluruh keluaran."""
+    """Jalankan pipeline lengkap dan kembalikan seluruh keluaran.
+
+    Pada mode "Hitung beban saja" tidak ada MCT; sebagai gantinya beban lalu lintas
+    lengkap (termasuk truk "T" dan pejalan kaki) ikut ditulis.
+    """
+    asli, proyek = proyek, proyek_efektif(proyek)
+    hanya_hitung = mode_hitung(proyek)
     hasil = generate(proyek)
-    hasil_pola = hitung_sesuai_mode(proyek, hasil.daftar_pola)
+    hasil_pola = hitung_proyek(proyek, hasil.daftar_pola)
     laporan = validasi(hasil)
 
     paket = Paket(proyek=proyek, hasil=hasil, hasil_pola=hasil_pola, laporan=laporan)
@@ -70,14 +77,19 @@ def jalankan(
         paket.berkas["validasi.csv"] = csv_report.validasi_csv(laporan, proyek)
         return paket
 
-    berkas_mct: list[Berkas] = tulis_semua(proyek, hasil, hasil_pola, waktu)
-    for b in berkas_mct:
-        paket.berkas[b.nama] = b.isi
+    if not hanya_hitung:
+        for b in tulis_semua(proyek, hasil, hasil_pola, waktu):
+            paket.berkas[b.nama] = b.isi
 
     paket.berkas["rekap_kombinasi.csv"] = csv_report.rekap_kombinasi(hasil)
     paket.berkas["matriks_kombinasi.csv"] = csv_report.matriks_kombinasi(hasil)
     paket.berkas["daftar_load_case.csv"] = csv_report.daftar_load_case(hasil, hasil_pola)
-    paket.berkas["beban_D.csv"] = csv_report.beban_d(hasil_pola, proyek)
+    if hanya_hitung:
+        paket.berkas["beban_lalu_lintas.csv"] = csv_report.beban_lalu_lintas(
+            proyek, hasil.daftar_pola
+        )
+    else:
+        paket.berkas["beban_D.csv"] = csv_report.beban_d(hasil_pola, proyek)
     if proyek.aktif("EWS") or proyek.aktif("EWL"):
         paket.berkas["beban_angin.csv"] = csv_report.beban_angin(proyek)
         if proyek.beban_angin.sumber_tinggi == "penampang":
@@ -90,12 +102,14 @@ def jalankan(
     paket.berkas["validasi.csv"] = csv_report.validasi_csv(laporan, proyek)
     paket.berkas["audit.csv"] = csv_report.audit_csv(proyek)
     paket.berkas["audit.json"] = csv_report.audit_json(proyek, laporan)
-    paket.berkas[f"{_slug(proyek)}.sniproj.json"] = proyek.to_json()
+    paket.berkas[f"{_slug(proyek)}.sniproj.json"] = asli.to_json()
 
     if sertakan_pdf:
-        from report.pdf import buat_pdf
+        from report.pdf import buat_pdf, buat_pdf_lalu_lintas
 
         paket.berkas["laporan.pdf"] = buat_pdf(paket)
+        if hanya_hitung:
+            paket.berkas["beban_lalu_lintas.pdf"] = buat_pdf_lalu_lintas(proyek, hasil.daftar_pola)
     return paket
 
 

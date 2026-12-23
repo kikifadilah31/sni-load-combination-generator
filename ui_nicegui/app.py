@@ -22,6 +22,7 @@ from ui_nicegui.halaman import (
     geometri,
     lalu_lintas,
     loadcase,
+    model,
     output,
     pola,
     proyek,
@@ -33,6 +34,7 @@ from ui_nicegui.state import SESI
 RUTE: dict[str, Callable[[], None]] = {
     "/": proyek.halaman,
     "/geometri": geometri.halaman,
+    "/model": model.halaman,
     "/loadcase": loadcase.halaman,
     "/pola": pola.halaman,
     "/faktor": faktor.halaman,

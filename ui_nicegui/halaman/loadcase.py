@@ -42,6 +42,12 @@ def _st() -> dict[str, Any]:
     return k.state_halaman("loadcase", {"buka": []})
 
 
+def _punya_rincian(kode: str, info: dict[str, Any]) -> bool:
+    """Pada mode hitung, beban tanpa pilihan apa pun tidak perlu tombol rincian."""
+    pilihan = info.get("varian") or info.get("dimensi") in ("penurunan", "pola") or kode == "TA"
+    return bool(pilihan) or not SESI.hanya_hitung
+
+
 def _ringkas(kode: str, info: dict[str, Any]) -> str:
     """Isi kolom Ringkasan: varian, skenario, pola, dan sumber beban."""
     lc = SESI.proyek.load_cases[kode]
@@ -53,6 +59,8 @@ def _ringkas(kode: str, info: dict[str, Any]) -> str:
         bagian.append(f"{lc.jumlah_skenario} skenario")
     if (info.get("dimensi") == "pola" or kode == "TA") and lc.ikut_pola:
         bagian.append("per pola bentang")
+    if SESI.hanya_hitung:
+        return " · ".join(bagian)
     if lc.dari_cs:
         bagian.append("construction stage" + ("" if lc.nama_cs else ", nama CS kosong (V-17)"))
     elif kode in sni_data.grup_sumber_cs():
@@ -90,7 +98,7 @@ def _baris(kode: str, info: dict[str, Any]) -> None:
             mentah = str(e.value or "")
             bersih = sanitasi_nama(mentah) or kode
             if bersih != mentah:
-                ui.notify(f"Nama disesuaikan menjadi {bersih} (karakter legal MCT)")
+                ui.notify(f"Nama disesuaikan menjadi {bersih} (huruf, angka, _ dan -)")
                 e.sender.value = bersih
             if bersih != SESI.proyek.load_cases[kode].nama:
                 _ubah(kode, "nama")(bersih)
@@ -107,13 +115,13 @@ def _baris(kode: str, info: dict[str, Any]) -> None:
                 )
             masukan = ui.input(value=lc.nama).props(
                 f"debounce=600 maxlength={sni_data.panjang_nama_maks()} "
-                f'aria-label="Nama load case {kode} di MIDAS"'
+                f'aria-label="Nama load case {kode}"'
             )
             masukan.on_value_change(nama)
             ringkas = ui.label(_ringkas(kode, info) if aktif else "").classes(
                 "teks-bantu lc-ringkas"
             )
-            if aktif:
+            if aktif and _punya_rincian(kode, info):
                 judul.classes("cursor-pointer").on("click", buka_tutup)
                 ringkas.classes("cursor-pointer").on("click", buka_tutup)
                 ui.button(
@@ -121,13 +129,13 @@ def _baris(kode: str, info: dict[str, Any]) -> None:
                 ).props(f'flat round dense size=sm aria-label="Rincian {kode}"').mark(
                     f"rinci-{kode}"
                 )
-            else:
+            if not aktif:
                 masukan.disable()
         if nonaktif_mode:
             saklar.disable()
             saklar.tooltip("Mode prategang total: sekunder sudah termasuk di PR")
             ui.label("Tidak dipakai pada mode prategang total.").classes("teks-bantu ml-14")
-        elif aktif and kode in buka:
+        elif aktif and kode in buka and _punya_rincian(kode, info):
             with ui.column().classes("lc-rinci gap-3"):
                 _rinci(
                     kode,
@@ -190,6 +198,8 @@ def _rinci(
             else "Satu load case per pola bentang terbeban"
         )
 
+    if SESI.hanya_hitung:
+        return
     if kode in sni_data.grup_sumber_cs():
 
         @k.aman
@@ -253,7 +263,7 @@ def _rinci(
 
 
 def _registri() -> Any:
-    p = SESI.proyek
+    p = SESI.efektif
     try:
         return bangun(p, daftar_pola_proyek(p)), ""
     except ValueError as exc:
@@ -267,9 +277,13 @@ def _ringkasan() -> None:
     if reg is None:
         ui.label(galat).classes("text-negative")
         return
+    aktif = ("Tipe beban aktif", str(sum(1 for kk in p.load_cases if p.aktif(kk))), "")
+    if SESI.hanya_hitung:
+        k.baris_nilai([aktif, ("Load case", str(len(reg.load_cases)), "")])
+        return
     k.baris_nilai(
         [
-            ("Tipe beban aktif", str(sum(1 for kk in p.load_cases if p.aktif(kk))), ""),
+            aktif,
             ("Load case statik", str(len(reg.load_cases)), "Ditulis ke *STLDCASE"),
             ("Combo perantara", str(len(reg.perantara)), "Bernama C_<nama load case>"),
         ]
@@ -291,6 +305,8 @@ def _baris_pratinjau() -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         }
         for x in reg.load_cases
     ]
+    if SESI.hanya_hitung:
+        lc = [{kk: v for kk, v in b.items() if kk not in ("LCTYPE", "ANAL")} for b in lc]
     per = [
         {
             "Nama": c.nama,
@@ -318,6 +334,7 @@ def _pratinjau() -> None:
     ) as tab:
         t_lc = ui.tab("Load case")
         t_per = ui.tab("Combo perantara")
+        t_per.set_visibility(not SESI.hanya_hitung)
     with ui.tab_panels(tab, value=t_lc).classes("w-full bg-transparent"):
         with ui.tab_panel(t_lc).classes("p-0"):
             grid_lc = k.tabel(lc, tinggi="h-80").mark("loadcase-tabel-lc")
@@ -336,11 +353,18 @@ def _pratinjau() -> None:
 def halaman() -> None:
     k.judul_halaman(
         "Load Case",
-        "Beban yang nonaktif tidak muncul di kombinasi, laporan, maupun MCT",
+        "Beban yang nonaktif tidak muncul di kombinasi maupun berkas keluaran",
         "layers",
     )
     p = SESI.proyek
-    with k.kartu("Mode prategang", "linear_scale", bantuan=CATATAN_PRATEGANG):
+    with k.kartu(
+        "Mode prategang",
+        "linear_scale",
+        bantuan="Total: efek primer dan sekunder dihitung sebagai satu beban PR. Terpisah: "
+        "sekunder menjadi beban PR_SEC sendiri dan dijumlahkan di kombinasi."
+        if SESI.hanya_hitung
+        else CATATAN_PRATEGANG,
+    ):
 
         @k.aman
         def mode(e: Any) -> None:
@@ -352,7 +376,10 @@ def halaman() -> None:
                 {kk: v.split(" - ")[0] for kk, v in LABEL_MODE_PRATEGANG.items()},
                 value=p.mode_prategang,
             ).props("no-caps unelevated").on_value_change(mode)
-            ui.label(LABEL_MODE_PRATEGANG[p.mode_prategang].split(" - ", 1)[1]).classes("teks-sub")
+            keterangan = LABEL_MODE_PRATEGANG[p.mode_prategang].split(" - ", 1)[1]
+            if SESI.hanya_hitung:
+                keterangan = keterangan.split(" (", 1)[0]
+            ui.label(keterangan).classes("teks-sub")
 
     for kategori, judul, ikon in KATEGORI:
         _daftar(kategori, judul, ikon)
@@ -374,7 +401,7 @@ def _daftar(kategori: str, judul: str, ikon: str) -> None:
             with ui.element("div").classes("lc-baris teks-bantu pb-1"):
                 ui.label("Aktif")
                 ui.label("Tipe beban")
-                ui.label("Nama di MIDAS")
+                ui.label("Nama" if SESI.hanya_hitung else "Nama di MIDAS")
                 ui.label("Ringkasan").classes("lc-ringkas")
                 ui.element("div")
             for kk in kode:

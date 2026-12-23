@@ -76,6 +76,15 @@ class Kombinasi:
     def ada_deviasi(self) -> bool:
         return any(b.deviasi for b in self.baris)
 
+    def isi(self, hanya_hitung: bool = False) -> str:
+        """Isi kombinasi satu baris: ``ANAL,LC,faktor`` MIDAS, atau penjumlahan biasa."""
+        if not hanya_hitung:
+            return "  ".join(f"{b.anal},{b.load_case},{b.faktor:g}" for b in self.baris)
+        teks = " ".join(
+            f"{'-' if b.faktor < 0 else '+'} {abs(b.faktor):g} {b.load_case}" for b in self.baris
+        )
+        return teks.removeprefix("+ ")
+
 
 @dataclass
 class Titik:

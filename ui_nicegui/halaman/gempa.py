@@ -68,7 +68,9 @@ def _spektrum() -> None:
     sp = p.gempa.spektrum
     if not sp.aktif:
         ui.label(
-            "Nyalakan respons spektra untuk melihat kurvanya dan menulis fungsinya ke MIDAS."
+            "Nyalakan respons spektra untuk melihat kurvanya."
+            if SESI.hanya_hitung
+            else "Nyalakan respons spektra untuk melihat kurvanya dan menulis fungsinya ke MIDAS."
         ).classes("teks-sub")
         return
     try:
@@ -321,9 +323,10 @@ def _kartu_arah() -> None:
     p = SESI.proyek
     g = p.gempa
     with k.kartu("Arah dan analisis", "explore"):
-        ui.select(LABEL_MODE_GEMPA, label="Mode analisis", value=g.mode_analisis).classes(
-            "w-full"
-        ).on_value_change(k.perbarui("gempa", "mode_analisis"))
+        if not SESI.hanya_hitung:
+            ui.select(LABEL_MODE_GEMPA, label="Mode analisis", value=g.mode_analisis).classes(
+                "w-full"
+            ).on_value_change(k.perbarui("gempa", "mode_analisis"))
 
         @k.aman
         def sudut(e: Any) -> None:
@@ -353,17 +356,21 @@ def _kartu_spektrum() -> None:
     g = p.gempa
     with k.kartu("Respons spektra", "show_chart", rujukan="SNI 2833:2016"):
         sp = g.spektrum
-        ui.switch("Buat respons spektra dan fungsi MIDAS", value=sp.aktif).on_value_change(
-            _ubah_spektrum("aktif")
-        )
+        ui.switch(
+            "Buat respons spektra"
+            if SESI.hanya_hitung
+            else "Buat respons spektra dan fungsi MIDAS",
+            value=sp.aktif,
+        ).on_value_change(_ubah_spektrum("aktif"))
         with ui.row().classes("w-full gap-3 no-wrap"):
             kelas = {k_: f"{k_} - {v}" for k_, v in sni_data.sni2833()["kelas_situs"].items()}
             ui.select(kelas, label="Kelas situs", value=sp.kelas_situs).classes(
                 "flex-1 min-w-0"
             ).on_value_change(_ubah_spektrum("kelas_situs"))
-            ui.input("Nama fungsi", value=sp.nama_fungsi).props("debounce=500").classes(
-                "w-40"
-            ).on_value_change(_ubah_spektrum("nama_fungsi"))
+            if not SESI.hanya_hitung:
+                ui.input("Nama fungsi", value=sp.nama_fungsi).props("debounce=500").classes(
+                    "w-40"
+                ).on_value_change(_ubah_spektrum("nama_fungsi"))
         with ui.row().classes("w-full gap-3 no-wrap"):
             for field, label in (("pga", "PGA (g)"), ("ss", "S_s (g)"), ("s1", "S_1 (g)")):
                 isian = (
@@ -373,15 +380,20 @@ def _kartu_spektrum() -> None:
                     .on_value_change(_ubah_spektrum(field))
                 )
                 k.label_simbol(isian)
-        with ui.expansion("Analisis lanjutan (periode, redaman, ragam)", icon="tune").classes(
-            "w-full"
-        ):
+        judul = (
+            "Rentang periode"
+            if SESI.hanya_hitung
+            else "Analisis lanjutan (periode, redaman, ragam)"
+        )
+        with ui.expansion(judul, icon="tune").classes("w-full"):
             with ui.row().classes("w-full gap-3 no-wrap"):
                 for field, label, mn, mx, langkah in (
                     ("t_maks", "Periode maks (s)", 0.5, 20.0, 0.5),
                     ("langkah_t", "Langkah (s)", 0.005, 1.0, 0.01),
                     ("redaman", "Redaman", 0.005, 0.5, 0.005),
                 ):
+                    if field == "redaman" and SESI.hanya_hitung:
+                        continue
                     ui.number(
                         label,
                         value=getattr(sp, field),
@@ -392,6 +404,8 @@ def _kartu_spektrum() -> None:
                     ).props("debounce=500").classes("flex-1 min-w-0").on_value_change(
                         _ubah_spektrum(field)
                     )
+            if SESI.hanya_hitung:
+                return
             with ui.row().classes("w-full gap-3 items-center no-wrap"):
                 ui.number(
                     "Jumlah ragam",
@@ -414,8 +428,11 @@ def _kartu_eqv() -> None:
         "height",
         rujukan="PBM 13/2025 Ps.5.1.7.1",
         bantuan=(
-            "Menambah dimensi ekspansi `_VP` / `_VN` pada Ekstrem I. Besaran ±25 % DL dimodelkan "
-            "sendiri di MIDAS sebagai load case EQV_P dan EQV_N; tools hanya menyusun "
+            "Menambah dimensi ekspansi `_VP` / `_VN` pada Ekstrem I. Besaran ±25 % DL "
+            + ("dihitung" if SESI.hanya_hitung else "dimodelkan")
+            + " sendiri "
+            + ("" if SESI.hanya_hitung else "di MIDAS ")
+            + "sebagai load case EQV_P dan EQV_N; tools hanya menyusun "
             "kombinasinya. Faktor gempa vertikal tidak dibagi R."
         ),
     ):
@@ -477,7 +494,8 @@ def halaman() -> None:
         with kanan:
             with k.kartu("Spektrum desain", "insights"):
                 _spektrum()
-            _kartu_nama_rs()
+            if not SESI.hanya_hitung:
+                _kartu_nama_rs()
     _kartu_target()
     k.panel_rumus(
         (

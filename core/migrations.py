@@ -320,6 +320,17 @@ def _1_22_ke_1_23(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _1_23_ke_1_24(data: dict[str, Any]) -> dict[str, Any]:
+    """v1.24: mode "Hitung beban saja" berlaku untuk seluruh proyek.
+
+    ``beban_td.mode`` (hanya lalu lintas) pindah menjadi ``mode`` proyek.
+    """
+    td = data.get("beban_td")
+    lama = td.pop("mode", "midas") if isinstance(td, dict) else "midas"
+    data.setdefault("mode", lama)
+    return data
+
+
 #: {versi_asal: (versi_tujuan, fungsi)}
 MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.0": ("1.1", _1_0_ke_1_1),
@@ -345,6 +356,7 @@ MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.20": ("1.21", _1_20_ke_1_21),
     "1.21": ("1.22", _1_21_ke_1_22),
     "1.22": ("1.23", _1_22_ke_1_23),
+    "1.23": ("1.24", _1_23_ke_1_24),
 }
 
 

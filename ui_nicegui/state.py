@@ -17,6 +17,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
+from core.mode import mode_hitung, proyek_efektif
 from core.models import Proyek
 from core.pipeline import Paket, jalankan
 from core.status import KodeStatus, paket_sesuai, status_langkah
@@ -118,6 +119,16 @@ class Sesi:
     @property
     def paket_sesuai(self) -> bool:
         return paket_sesuai(self.proyek, self.paket)
+
+    @property
+    def hanya_hitung(self) -> bool:
+        """True pada mode "Hitung beban saja"; isian khusus MIDAS disembunyikan."""
+        return mode_hitung(self.proyek)
+
+    @property
+    def efektif(self) -> Proyek:
+        """Proyek untuk dihitung dan ditampilkan sesuai mode; jangan diubah."""
+        return proyek_efektif(self.proyek)
 
     def status(self) -> dict[str, tuple[KodeStatus, str]]:
         return status_langkah(self.proyek, self.paket)

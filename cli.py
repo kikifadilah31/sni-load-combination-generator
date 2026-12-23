@@ -85,7 +85,7 @@ def perintah_generate(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="sni-mct",
-        description="Generator kombinasi beban & MCT MIDAS Civil NX (SNI 1725:2016)",
+        description="Beban dan kombinasi jembatan SNI 1725:2016, dengan MCT MIDAS Civil NX",
     )
     sub = parser.add_subparsers(dest="perintah", required=True)
 
@@ -98,7 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     p_est.add_argument("proyek")
     p_est.set_defaults(fungsi=perintah_estimasi)
 
-    p_gen = sub.add_parser("generate", help="hasilkan MCT, CSV, PDF, dan log audit")
+    p_gen = sub.add_parser("generate", help="hasilkan CSV, PDF, log audit, dan MCT sesuai mode")
     p_gen.add_argument("proyek")
     p_gen.add_argument("--out", default="dist", help="folder keluaran")
     p_gen.add_argument("--tanpa-pdf", action="store_true", help="lewati laporan PDF")

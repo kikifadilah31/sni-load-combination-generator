@@ -32,6 +32,13 @@ class Rumus:
     teks: str
     pasal: str
     keterangan: str = ""
+    #: Tambahan yang hanya berlaku bila beban ditulis ke elemen model MIDAS.
+    keterangan_model: str = ""
+
+    def keterangan_untuk(self, hanya_hitung: bool) -> str:
+        if hanya_hitung or not self.keterangan_model:
+            return self.keterangan
+        return f"{self.keterangan} {self.keterangan_model}"
 
     @property
     def judul_lengkap(self) -> str:
@@ -284,12 +291,14 @@ W_EWS = Rumus(
     pasal="SNI 1725:2016 Ps.9.6.1.1",
     keterangan=(
         "H = tinggi bidang struktur atas yang terkena angin, termasuk sistem lantai dan "
-        "railing; bila tinggi diambil dari penampang model, H = tinggi penampang + tinggi "
-        "tambahan di tiap ujung elemen. Gaya total tidak kurang dari w_min: 4,4 kN/m pada "
-        "balok/gelagar dan permukaan datar, 4,4 tekan + 2,2 hisap = 6,6 kN/m pada rangka dan "
-        "pelengkung: k dihitung dari sudut 0 dan dipakai untuk semua sudut (OQ-17) - dengan "
-        "H tetap untuk seluruh jembatan, atau per titik ujung elemen bila H dari penampang. "
-        "Bekerja di titik berat elemen."
+        "railing. Gaya total tidak kurang dari w_min: 4,4 kN/m pada balok/gelagar dan "
+        "permukaan datar, 4,4 tekan + 2,2 hisap = 6,6 kN/m pada rangka dan pelengkung; k "
+        "dihitung dari sudut 0 dan dipakai untuk semua sudut (OQ-17). Bekerja di titik berat "
+        "bidang struktur atas."
+    ),
+    keterangan_model=(
+        "Bila tinggi diambil dari penampang model, H = tinggi penampang + tinggi tambahan di "
+        "tiap ujung elemen, dan k dihitung per titik ujung elemen."
     ),
 )
 
@@ -329,8 +338,8 @@ GAYA_GEMPA = Rumus(
     pasal="SNI 2833:2016 Ps.5.1 Pers.4",
     keterangan=(
         "C_sm koefisien respons elastik, R faktor modifikasi respons (Tabel 6 dan 7), W_t "
-        "berat total struktur (beban mati dan beban hidup yang sesuai). Pada analisis "
-        "response spectrum, 1/R menjadi faktor beban gempa di kombinasi."
+        "berat total struktur (beban mati dan beban hidup yang sesuai). 1/R menjadi "
+        "faktor beban gempa di kombinasi."
     ),
 )
 
@@ -358,7 +367,7 @@ CSM = Rumus(
     ),
     teks="Csm = (SDS - As) T/T0 + As (T < T0); SDS (T0 <= T <= Ts); SD1/T (T > Ts)",
     pasal="SNI 2833:2016 Ps.5.4.2 Pers.11-12",
-    keterangan="Fungsi spektrum ditulis ke MIDAS sebagai pasangan (T, C_sm).",
+    keterangan_model="Fungsi spektrum ditulis ke MIDAS sebagai pasangan (T, C_sm).",
 )
 
 GEMPA_ORTOGONAL = Rumus(
