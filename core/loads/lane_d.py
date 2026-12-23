@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Any
 
 from core import sni_data
 from core.loads.alinemen import (
@@ -33,35 +34,33 @@ from core.patterns import bentang_terbeban, panjang_terbeban
 # ---------------------------------------------------------------------------
 # Tabel 11 — jumlah lajur lalu lintas rencana
 # ---------------------------------------------------------------------------
+def baris_tabel_11(lebar_bersih_m: float, median: bool = False) -> dict[str, Any] | None:
+    """Baris Tabel 11 yang berlaku (batas ``min`` dalam mm); None di bawah baris pertama.
+
+    Tabel "dengan median" memiliki celah di antara dua baris (mis. 8000-8250 mm);
+    di celah itu dipakai baris terdekat di bawahnya.
+    """
+    hasil: dict[str, Any] | None = None
+    for r in sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"]:
+        if lebar_bersih_m * 1000.0 < r["min"] - 1e-6:
+            break
+        hasil = r
+    return hasil
+
+
 def jumlah_lajur(lebar_bersih_m: float, median: bool = False) -> int:
     """Jumlah lajur lalu lintas rencana menurut Tabel 11 (lebar bersih dalam m).
 
-    Batas Tabel 11 di berkas data tetap dalam mm seperti di SNI.
-
-    Untuk lebar di bawah baris pertama tabel, dikembalikan 1 lajur; untuk
-    lebar di antara dua baris pada tabel "dengan median" (tabel itu punya
-    celah, mis. 8000–8250 mm), dipakai baris terdekat di bawahnya.
+    Untuk lebar di bawah baris pertama tabel, dikembalikan 1 lajur.
     """
-    baris = sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"]
-    hasil = 1
-    for r in baris:
-        if lebar_bersih_m * 1000.0 >= r["min"] - 1e-6:
-            hasil = int(r["n"])
-        else:
-            break
-    return hasil
+    baris = baris_tabel_11(lebar_bersih_m, median)
+    return 1 if baris is None else int(baris["n"])
 
 
 def keterangan_lajur(lebar_bersih_m: float, median: bool = False) -> str:
     """Label tipe jembatan dari Tabel 11, untuk ditampilkan di UI & laporan."""
-    baris = sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"]
-    label = str(baris[0]["tipe"])
-    for r in baris:
-        if lebar_bersih_m * 1000.0 >= r["min"] - 1e-6:
-            label = str(r["tipe"])
-        else:
-            break
-    return label
+    pertama = sni_data.sni()["tabel_11"]["dengan_median" if median else "tanpa_median"][0]
+    return str((baris_tabel_11(lebar_bersih_m, median) or pertama)["tipe"])
 
 
 def faktor_kepadatan_lajur(n_lajur: int) -> float:

@@ -81,6 +81,13 @@ def buat_pdf_beban_gempa(proyek: Proyek) -> bytes:
     return _kompilasi(sumber_lembar_gempa(proyek), {}, {})
 
 
+def buat_pdf_lembar_lalu_lintas(proyek: Proyek) -> bytes:
+    """Lembar hitung Beban Lalu Lintas; sumbernya sama dengan berkas .typ yang diunduh."""
+    from report.lembar_lalu_lintas import sumber_lembar_lalu_lintas
+
+    return _kompilasi(sumber_lembar_lalu_lintas(proyek), {}, {})
+
+
 def _kompilasi(templat: str, data: dict[str, Any], gambar: dict[str, bytes]) -> bytes:
     """Kompilasi satu templat Typst bersama ``dasar.typ``, data JSON, dan gambarnya."""
     import typst
@@ -115,6 +122,7 @@ __all__ = [
     "buat_pdf_beban_angin",
     "buat_pdf_beban_gempa",
     "buat_pdf_lalu_lintas",
+    "buat_pdf_lembar_lalu_lintas",
     "buat_pdf_tekanan_tanah",
     "kolom_tabel1",
     "sumber_laporan",

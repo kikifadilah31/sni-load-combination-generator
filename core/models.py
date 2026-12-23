@@ -25,7 +25,7 @@ from pydantic import (
 from core import sni_data
 
 SCHEMA_VERSION = "1.24"
-TOOL_VERSION = "2.11.0"
+TOOL_VERSION = "2.12.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]

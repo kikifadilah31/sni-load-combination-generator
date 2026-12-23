@@ -14,6 +14,9 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core import sni_data
+from core.combos import estimasi_jumlah, kombinasi_dipakai
+from core.factors import Faktor, Konteks, resolve
 from core.models import Proyek
 from report.data_laporan import DISCLAIMER
 
@@ -56,6 +59,27 @@ def kutip(teks: str) -> str:
 def teks_bebas(teks: str) -> str:
     """Teks bebas di dalam markup Typst."""
     return f"#{kutip(teks)}"
+
+
+def faktor_kombinasi(p: Proyek, kode: list[str]) -> dict[str, dict[str, Faktor]]:
+    """Faktor beban ``kode`` pada tiap kombinasi aktif; faktor nol dilewati.
+
+    Kombinasi yang menyala tetapi tidak menghasilkan apa pun (mis. Ekstrem II tanpa beban
+    tumbukan dan banjir) juga dilewati, sehingga daftarnya sama dengan hasil Generate.
+    """
+    hasil: dict[str, dict[str, Faktor]] = {}
+    jumlah = estimasi_jumlah(p)
+    for kombinasi in kombinasi_dipakai(p):
+        if not jumlah[kombinasi]:
+            continue
+        ctx = Konteks(
+            kombinasi=kombinasi,
+            keadaan_batas=sni_data.kombinasi_dasar()[kombinasi]["keadaan_batas"],
+        )
+        ada = {k: x for k in kode if (x := resolve(k, ctx, p)) is not None and x.nilai}
+        if ada:
+            hasil[kombinasi] = ada
+    return hasil
 
 
 @dataclass(frozen=True)

@@ -454,6 +454,6 @@ def bagian_tak_tercakup(
 
 
 def format_sta(sta_m: float) -> str:
-    """STA dalam bentuk ``12+345.60``."""
-    km, m = divmod(round(sta_m, 3), 1000.0)
-    return f"{int(km)}+{m:06.2f}"
+    """STA dalam bentuk ``12+345.60``; sebelum titik nol ditulis ``-0+010.00``."""
+    km, m = divmod(abs(round(sta_m, 3)), 1000.0)
+    return f"{'-' if sta_m < -5e-4 else ''}{int(km)}+{m:06.2f}"

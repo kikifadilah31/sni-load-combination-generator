@@ -14,8 +14,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from core import sni_data
-from core.combos import kombinasi_dipakai
-from core.factors import Faktor, Konteks, resolve
 from core.label import LABEL_KONDISI_HULU
 from core.loads.angin import (
     KODE_ANGIN,
@@ -38,7 +36,16 @@ from core.loads.angin import (
 from core.loads.lane_d import elemen_proyek
 from core.models import BebanAngin, ElemenModel, Proyek
 from report.angin_svg import svg_angin, svg_profil_angin
-from report.lembar import PBM_2025, SNI_1725, Lembar, n, sumber_lembar, teks_angka, teks_bebas
+from report.lembar import (
+    PBM_2025,
+    SNI_1725,
+    Lembar,
+    faktor_kombinasi,
+    n,
+    sumber_lembar,
+    teks_angka,
+    teks_bebas,
+)
 
 KOSONG = "\u2014"
 NAMA = {
@@ -631,15 +638,7 @@ def _terfaktor(
     """Faktor beban dan beban melintang terfaktor pada kombinasi yang aktif."""
     a = teks_angka
     acuan = p.beban_angin.sudut_dipakai[0]
-    faktor: dict[str, dict[str, Faktor]] = {}
-    for kombinasi in kombinasi_dipakai(p):
-        ctx = Konteks(
-            kombinasi=kombinasi,
-            keadaan_batas=sni_data.kombinasi_dasar()[kombinasi]["keadaan_batas"],
-        )
-        ada = {k: x for k in kode if (x := resolve(k, ctx, p)) is not None and x.nilai}
-        if ada:
-            faktor[kombinasi] = ada
+    faktor = faktor_kombinasi(p, kode)
     dipakai = [k for k in kode if any(k in f for f in faktor.values())]
     if dipakai:
         baris = []

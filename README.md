@@ -508,8 +508,9 @@ lain tetap pada mode MIDAS.
 
 ### Beban lalu lintas pada mode hitung
 
-Kelima beban dihitung apa pun saklarnya di halaman Load Case. **Unduh CSV** dan **Unduh PDF**
-di halaman Beban Lalu Lintas tidak perlu Generate.
+Kelima beban dihitung apa pun saklarnya di halaman Load Case. **Tabel hasil (CSV)** dan
+**Tabel hasil (PDF)** di halaman Beban Lalu Lintas tidak perlu Generate. Jalannya hitungan ada di
+[lembar hitungnya](#lembar-hitung-beban-lalu-lintas).
 
 | Beban | Pasal | Hasil |
 |---|---|---|
@@ -525,7 +526,23 @@ dan 1,0 untuk dua lajur atau lebih.
 
 Semua angka adalah **beban nominal** untuk seluruh lebar jembatan, belum dikali faktor beban.
 Momen, geser, dan reaksi tidak dihitung. TT dan TP hanya ada di `beban_lalu_lintas.csv` /
-`.pdf`, tidak ikut MCT dan laporan lengkap.
+`.pdf` dan lembar hitung, tidak ikut MCT dan laporan lengkap.
+
+### Lembar hitung Beban Lalu Lintas
+
+**Unduh Typst** dan **Unduh PDF** di atas halaman Beban Lalu Lintas menghasilkan lembar hitung
+dengan kop dan tata letak yang sama seperti lembar beban lainnya, tanpa perlu Generate. Mode
+*Hitung beban saja* menulis kelima beban; mode MIDAS hanya beban yang load case-nya aktif (TT dan
+TP ikut bila dinyalakan, sebagai besaran untuk dimodelkan sendiri).
+
+- **Lajur rencana dan FBD:** jumlah lajur Tabel 11, L_av, L_E, dan FBD.
+- **Lajur D, rem:** langkah lengkap untuk pola dengan L terbesar dan terkecil, lalu tabel seluruh
+  pola termasuk jumlah BTR dan BGT (kN) dan bagian rem tiap bentang.
+- **Truk T:** beban roda, tekanan bidang kontak, dan jumlah truk per lajur terbeban.
+- **Sentrifugal:** jari-jari penentu (diinterpolasi bila jatuh di tengah spiral), C, TR, beban
+  merata, dan bagian tiap bentang.
+- **Rekapitulasi:** beban nominal seluruh pola, faktor beban pada kombinasi yang aktif, dan beban
+  terfaktor pada pola dengan L terbesar.
 
 ---
 
@@ -735,7 +752,8 @@ perkerasan, garis galian beserta kemiringannya (V : H), dan arah P_A.
 
 ### Lembar hitung (calculation sheet)
 
-Lembar hitung juga tersedia untuk [Beban Angin](#lembar-hitung-beban-angin). **Unduh Typst**
+Lembar hitung juga tersedia untuk [Beban Lalu Lintas](#lembar-hitung-beban-lalu-lintas),
+[Beban Angin](#lembar-hitung-beban-angin), dan [Gempa](#lembar-hitung-gempa). **Unduh Typst**
 dan **Unduh PDF** di atas halaman Tekanan Tanah menghasilkan lembar hitung
 dengan tata letak kft-calc: kop, kolom catatan di kanan, lalu setiap langkah berupa rumus,
 substitusi angka, dan hasil beserta rujukan pasalnya. Tidak perlu Generate, dan semua varian

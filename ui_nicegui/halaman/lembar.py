@@ -25,7 +25,12 @@ def baris_unduh(
 
     async def unduh_typst() -> None:
         p = proyek()
-        await shell.simpan_bytes(f"{awalan}_{p.hash8}.typ", sumber(p).encode("utf-8"))
+        try:
+            teks = sumber(p)
+        except ValueError as exc:
+            ui.notify(f"Lembar hitung gagal dibuat: {exc}", type="negative", multi_line=True)
+            return
+        await shell.simpan_bytes(f"{awalan}_{p.hash8}.typ", teks.encode("utf-8"))
 
     async def unduh_pdf() -> None:
         p = proyek()

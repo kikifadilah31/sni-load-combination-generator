@@ -318,10 +318,10 @@ def isi() -> None:
     """Isi halaman pada mode "Hitung beban saja"."""
     with ui.row().classes("w-full items-center gap-3"):
         ui.label(ll.CATATAN_NOMINAL).classes("teks-bantu flex-1 min-w-[260px]")
-        ui.button("Unduh CSV", icon="table_view", on_click=_unduh_csv).props(
+        ui.button("Tabel hasil (CSV)", icon="table_view", on_click=_unduh_csv).props(
             "outline no-caps"
         ).mark("hitung-csv")
-        pdf = ui.button("Unduh PDF", icon="picture_as_pdf").props("unelevated no-caps")
+        pdf = ui.button("Tabel hasil (PDF)", icon="picture_as_pdf").props("outline no-caps")
         pdf.on_click(lambda: _unduh_pdf(pdf)).mark("hitung-pdf")
     k.tab_halaman(
         k.state_halaman("lalu_lintas_hitung", {}),
