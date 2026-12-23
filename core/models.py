@@ -18,7 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from core import sni_data
 
 SCHEMA_VERSION = "1.21"
-TOOL_VERSION = "2.7.1"
+TOOL_VERSION = "2.7.2"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]

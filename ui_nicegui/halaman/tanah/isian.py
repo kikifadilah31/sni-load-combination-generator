@@ -18,7 +18,7 @@ from core.loads.tanah import (
     as_gempa,
     data_tanah,
 )
-from report.tanah_svg import angka
+from report.tanah_svg import angka, angka_gamma
 from ui_nicegui import komponen as k
 from ui_nicegui.halaman.tanah.dasar import hasil_hitung, rentang, tampilan
 from ui_nicegui.state import SESI, GagalUbah
@@ -229,8 +229,8 @@ def _heq() -> None:
         }[t.beban_hidup]
         teks = (
             f"h_eq = {angka(hasil.heq_m, 2)} m ({sumber}), setara beban merata "
-            f"γ_s·h_eq = {angka(t.gamma_kn_m3, 1)} × {angka(hasil.heq_m, 2)} = "
-            f"{angka(t.gamma_kn_m3 * hasil.heq_m, 1)} kPa"
+            f"γ_s·h_eq = {angka_gamma(t.gamma_kn_m3)} × {angka(hasil.heq_m, 2)} = "
+            f"{angka_gamma(round(t.gamma_kn_m3 * hasil.heq_m, 2))} kPa"
         )
     k.simbol(teks).classes("teks-bantu").mark("tanah-heq")
 
@@ -323,7 +323,9 @@ def _isian_tanah() -> None:
     t = SESI.proyek.tekanan_tanah
     k.bagian("Tanah urukan", "Ps.7.4.4.6 - 7.4.4.7")
     with _baris():
-        _angka("gamma_kn_m3", "γ_s", "kN/m³", min=1)
+        # Tanpa batas bawah: timbunan ringan (geofoam) < 1 kN/m³ sah, dan 0 ditolak model
+        # dengan pesan, bukan diganti diam-diam saat kursor keluar.
+        _angka("gamma_kn_m3", "γ_s", "kN/m³")
         _angka("gamma_sat_kn_m3", "γ_sat", "kN/m³", min=1)
     with _baris():
         _angka("phi_deg", "φ'", "°", min=1, max=89)

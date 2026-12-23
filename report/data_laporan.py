@@ -478,7 +478,7 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
         sudut_resultan,
         varian_terpakai,
     )
-    from report.tanah_svg import svg_beban, svg_geometri
+    from report.tanah_svg import angka_gamma, svg_beban, svg_geometri
 
     t = p.tekanan_tanah
     hasil = hitung(p)
@@ -611,7 +611,7 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
             f"{f(t.lebar_kaki_m + t.tebal_dinding_m + t.lebar_tumit_m)} m (kaki "
             f"{f(t.lebar_kaki_m)} m, dinding {f(t.tebal_dinding_m)} m di dasar, tumit "
             f"{f(t.lebar_tumit_m)} m), tebal {f(t.tebal_telapak_m)} m. Urukan γ_s = "
-            f"{f(t.gamma_kn_m3, 1)} kN/m³, φ' = {f(t.phi_deg, 1)}°, OCR = {f(t.ocr)}, "
+            f"{angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {f(t.phi_deg, 1)}°, OCR = {f(t.ocr)}, "
             f"δ = {f(t.delta_deg, 1)}°, β = {f(t.beta_deg, 1)}°, θ = {f(t.theta_deg, 1)}°; {air}. "
             f"Metode lateral: {LABEL_METODE_LATERAL[t.metode_lateral]}. Beban tambahan merata "
             f"q_s = {f(t.qs_kpa, 1)} kPa; beban hidup: {LABEL_BEBAN_HIDUP_TANAH[t.beban_hidup]} "

@@ -757,6 +757,11 @@ baru diubah.
 
 Asumsi dan batasan:
 
+- **Timbunan ringan (geofoam, mortar busa):** γ_s boleh berapa pun di atas 0. Di bawah
+  10 kN/m³ muncul peringatan (V-45), karena koefisien SNI disusun untuk tanah. Beban hidup
+  γ_s × h_eq ikut mengecil, jadi pilih "Tidak ditinjau" lalu isi q_s, mis. 18 × h_eq. Urukan
+  dihitung satu lapis: tanah asli di belakang geofoam dan gaya angkat air tidak dihitung, dan
+  γ_s yang sama dipakai untuk tanah pasif di depan dinding.
 - **kp (OQ-29):** SNI memberi kp tanah nonkohesif lewat grafik Gambar 2 dan 3. Ada
   tiga mode:
   - **rumus** (bawaan): kp Rankine untuk δ = 0 dan kp Coulomb untuk δ > 0, dengan

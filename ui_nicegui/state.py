@@ -56,10 +56,23 @@ class GagalUbah(ValueError):
     """Nilai masukan ditolak validasi model; pesannya siap ditampilkan."""
 
 
+#: Jenis penolakan batas Pydantic -> pesan Indonesia dan kunci nilainya.
+_PESAN_BATAS = {
+    "greater_than": ("harus lebih besar dari", "gt"),
+    "greater_than_equal": ("minimal", "ge"),
+    "less_than": ("harus lebih kecil dari", "lt"),
+    "less_than_equal": ("maksimal", "le"),
+}
+
+
 def _pesan_validasi(exc: ValidationError) -> str:
     e = exc.errors()[0]
     lokasi = ".".join(str(x) for x in e.get("loc", ()))
-    return f"{lokasi}: {e.get('msg', 'nilai tidak valid')}" if lokasi else str(e.get("msg"))
+    pesan = str(e.get("msg", "nilai tidak valid"))
+    if e["type"] in _PESAN_BATAS:
+        teks, kunci = _PESAN_BATAS[e["type"]]
+        pesan = f"Nilai {teks} {e['ctx'][kunci]:g}."
+    return f"{lokasi}: {pesan}" if lokasi else pesan
 
 
 class Sesi:

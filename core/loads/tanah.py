@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -583,6 +584,44 @@ def _vertikal(t: TekananTanah) -> HasilVarian:
     )
 
 
+#: Di bawah nilai ini (kN/m3) urukan dianggap timbunan ringan, bukan tanah.
+GAMMA_TANAH_MIN = 10.0
+#: Berat jenis tanah biasa untuk menyetarakan beban hidup di atas timbunan ringan.
+GAMMA_TANAH_BIASA = 18.0
+
+
+def _periksa_timbunan_ringan(
+    t: TekananTanah, h_eq: float, peringatkan: Callable[[str, str], None]
+) -> None:
+    """Peringatan untuk geofoam atau mortar busa: rumus SNI disusun untuk tanah."""
+    if t.gamma_kn_m3 >= GAMMA_TANAH_MIN:
+        return
+    peringatkan(
+        "gamma_kn_m3",
+        f"{t.gamma_kn_m3:g} kN/m3 jauh lebih ringan dari tanah (16 - 20). Untuk "
+        "timbunan ringan, ambil phi' dari data bahannya; tekanan tanah asli di belakangnya "
+        "tidak dihitung.",
+    )
+    if h_eq > 0:
+        peringatkan(
+            "beban_hidup",
+            f"Beban hidup = gamma_s x h_eq ikut mengecil menjadi {t.gamma_kn_m3 * h_eq:.2f} kPa. "
+            f"Untuk timbunan ringan pilih 'Tidak ditinjau' lalu isi q_s, mis. "
+            f"{GAMMA_TANAH_BIASA:g} x {h_eq:.2f} = {GAMMA_TANAH_BIASA * h_eq:.1f} kPa.",
+        )
+    if t.metode_lateral == "fluida_ekivalen":
+        peringatkan(
+            "metode_lateral",
+            "Tabel 7 hanya berlaku untuk tanah; untuk timbunan ringan gunakan metode koefisien.",
+        )
+    if t.muka_air_m:
+        peringatkan(
+            "muka_air_m",
+            "Bagian di bawah muka air dihitung sebagai tanah jenuh gamma_sat; gaya angkat "
+            "pada timbunan ringan tidak dihitung.",
+        )
+
+
 def hitung(p: Proyek) -> HasilTanah:
     """Seluruh varian TA yang dipilih di load case TA."""
     t = p.tekanan_tanah
@@ -647,6 +686,7 @@ def hitung(p: Proyek) -> HasilTanah:
                 "dengan muka air gunakan metode koefisien.",
             )
     h_eq = heq(t)
+    _periksa_timbunan_ringan(t, h_eq, peringatkan)
 
     varian: list[HasilVarian] = []
     for v in dipilih:

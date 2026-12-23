@@ -80,6 +80,11 @@ def angka(x: float, desimal: int = 1) -> str:
     return f"{x:.{desimal}f}".replace(".", ",")
 
 
+def angka_gamma(x: float) -> str:
+    """Berat jenis: satu desimal, atau dua bila perlu (geofoam 0,25)."""
+    return angka(x, 1 if abs(round(x, 1) - x) < 1e-9 else 2)
+
+
 class _Kanvas:
     """Transformasi meter -> piksel dan penampung elemen SVG."""
 
@@ -365,7 +370,7 @@ def svg_geometri(t: TekananTanah, pal: Palet = TERANG) -> str:
     k.teks(
         k.x(u.x_kanan) - 4,
         k.y(u.y_permukaan_kanan) - 8,
-        f"γ = {angka(t.gamma_kn_m3, 1)} kN/m³, φ' = {angka(t.phi_deg, 0)}°",
+        f"γ = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {angka(t.phi_deg, 0)}°",
         pal.teks,
         11,
         "end",
