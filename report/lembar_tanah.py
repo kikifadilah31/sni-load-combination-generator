@@ -186,22 +186,30 @@ class Lembar:
     def catatan(self, isi: str) -> None:
         self.tulis("", f"_{isi}_", "")
 
-    def gambar(self, svg: str, keterangan: str) -> None:
+    def gambar(self, svg: str, keterangan: str, label: str = "") -> None:
         self.tulis(
             "",
             f'#figure(box(fill: white, image(bytes({kutip(svg)}), format: "svg", width: 100%)), '
-            f"caption: [{keterangan}])",
+            f"caption: [{keterangan}])" + (f" <{label}>" if label else ""),
             "",
         )
 
     def tabel(
-        self, kepala: list[str], baris: list[list[str]], kolom: str, tebal: tuple[int, ...] = ()
+        self,
+        kepala: list[str],
+        baris: list[list[str]],
+        kolom: str,
+        tebal: tuple[int, ...] = (),
+        utuh: bool = False,
     ) -> None:
-        """Tabel; kolom pertama dan kedua rata kiri, sisanya angka rata kanan."""
+        """Tabel; kolom pertama dan kedua rata kiri, sisanya angka rata kanan.
+
+        ``utuh``: tabel pendek yang tidak boleh terpotong antarhalaman.
+        """
         isi = [f"[*{h}*]" for h in kepala]
         self.tulis(
             "",
-            "#[",
+            "#block(breakable: false)[" if utuh else "#[",
             "#set text(size: 8.5pt)",
             "#set par(justify: false, leading: 0.5em)",
             "#set table.cell(breakable: false)",
@@ -1138,6 +1146,181 @@ def _gempa(lb: Lembar, p: Proyek, hasil: HasilTanah, hv: HasilVarian | None) -> 
 
 
 # ---------------------------------------------------------------------------
+# Jumlah tiap varian
+# ---------------------------------------------------------------------------
+def _tekanan_di(k: Komponen, z: float) -> float:
+    for (z1, p1), (z2, p2) in itertools.pairwise(k.titik):
+        if z1 <= z <= z2 and z2 > z1:
+            return p1 + (p2 - p1) * (z - z1) / (z2 - z1)
+    return 0.0
+
+
+def tekanan_total(t: TekananTanah, hv: HasilVarian) -> list[tuple[float, list[float], float]]:
+    """(kedalaman, tekanan tiap komponen, jumlah) di titik yang diberi nilai pada diagram."""
+    zs = {z for k in hv.komponen for z, _ in k.titik}
+    if hv.sisi == "belakang" and t.geser_puncak_m:
+        zs.add(t.tinggi_m - t.tebal_telapak_m)
+    hasil = []
+    for z in sorted(zs):
+        nilai = [_tekanan_di(k, z) for k in hv.komponen]
+        hasil.append((z, nilai, sum(nilai)))
+    return hasil
+
+
+def _tabel_tekanan(lb: Lembar, t: TekananTanah, hv: HasilVarian) -> None:
+    a = teks_angka
+    banyak = len(hv.komponen) > 1
+    kepala = ["$z$ (m)", "Letak"]
+    if banyak:
+        kepala += [f'$p_"{INDEKS[k.kode]}"$' for k in hv.komponen]
+    kepala += ["$p$ total (kPa)" if banyak else "$p$ (kPa)", "$p B$ (kN/m)"]
+    dasar = hv.komponen[0].titik[-1][0]
+    baris = []
+    for z, nilai, total in tekanan_total(t, hv):
+        if z == 0:
+            letak = "Permukaan tanah"
+        elif math.isclose(z, dasar):
+            letak = "Dasar fondasi"
+        elif t.muka_air_m is not None and math.isclose(z, t.tinggi_m - t.muka_air_m):
+            letak = "Muka air"
+        else:
+            letak = "Puncak telapak"
+        baris.append(
+            [
+                a(z, 2),
+                letak,
+                *([a(x, 2) for x in nilai] if banyak else []),
+                f"*{a(total, 2)}*",
+                f"*{a(total * t.lebar_m, 1)}*",
+            ]
+        )
+    lb.tabel(kepala, baris, "(auto, 1fr" + ", auto" * (len(kepala) - 2) + ")", utuh=True)
+
+
+def _jumlah(
+    lb: Lembar,
+    t: TekananTanah,
+    hv: HasilVarian,
+    label_gambar: str,
+    simbol: tuple[str, str] = ("", ""),
+) -> None:
+    """Jumlah satu varian dengan besaran yang sama seperti tertulis pada diagram beban.
+
+    ``simbol``: gaya dan momen bila varian hanya punya satu komponen.
+    """
+    a = teks_angka
+    komponen = hv.komponen
+    vertikal = hv.sisi == "atas"
+    rujuk = f" (bandingkan dengan @{label_gambar})" if label_gambar else ""
+    lb.subjudul(f"Jumlah beban {NAMA_VARIAN[hv.varian].lower()} ({hv.varian}){rujuk}")
+    if not vertikal:
+        _tabel_tekanan(lb, t, hv)
+    gaya, momen = simbol
+    if len(komponen) > 1:
+        baris = [
+            [
+                str(i),
+                _label(k) + ("" if k.ta else " (bukan TA)"),
+                a(hv.nilai(k, "nominal"), 2),
+                a(hv.nilai(k, "nominal") * t.lebar_m, 1),
+                a(k.lengan_m, 2),
+                a(k.momen_kn_m_m, 2),
+                a(k.momen_kn_m_m * t.lebar_m, 1),
+            ]
+            for i, k in enumerate(komponen, 1)
+        ]
+        total, m_total = hv.total(), hv.momen()
+        baris.append(
+            [
+                "",
+                "Jumlah",
+                a(total, 2),
+                a(total * t.lebar_m, 1),
+                a(m_total / total, 2) if total else "\u2014",
+                a(m_total, 2),
+                a(m_total * t.lebar_m, 1),
+            ]
+        )
+        lb.tabel(
+            [
+                "No",
+                "Komponen",
+                "$E_h$ \\ (kN/m)",
+                "$E_h B$ \\ (kN)",
+                "$y$ (m)",
+                "$M$ \\ (kNm/m)",
+                "$M B$ \\ (kNm)",
+            ],
+            baris,
+            "(auto, 1fr, 17mm, 17mm, 13mm, 19mm, 19mm)",
+            (len(komponen),),
+            utuh=True,
+        )
+        gaya, momen = 'E_"total"', 'M_"total"'
+
+        def nama(k: Komponen, arah: str) -> str:
+            miring = arah == "v" or not math.isclose(k.gaya_h_kn_m, k.gaya_kn_m, abs_tol=1e-12)
+            return f'E_"{INDEKS[k.kode]}' + (f',{arah}"' if miring else '"')
+
+        lb.hitung(
+            "Jumlah gaya mendatar",
+            gaya,
+            " + ".join(nama(k, "h") for k in komponen),
+            " + ".join(n(k.gaya_h_kn_m, 3) for k in komponen),
+            total,
+            "kN/m",
+        )
+        tegak = [k for k in komponen if k.gaya_v_kn_m]
+        if tegak:
+            lb.hitung(
+                "Jumlah gaya tegak",
+                'E_"total,v"',
+                " + ".join(nama(k, "v") for k in tegak),
+                " + ".join(n(k.gaya_v_kn_m, 3) for k in tegak),
+                sum(k.gaya_v_kn_m for k in tegak),
+                "kN/m",
+            )
+        lb.hitung(
+            "Jumlah momen terhadap dasar fondasi",
+            momen,
+            " + ".join(f'M_"{INDEKS[k.kode]}"' for k in komponen),
+            " + ".join(n(k.momen_kn_m_m, 3) for k in komponen),
+            m_total,
+            "kNm/m",
+        )
+        if total:
+            lb.hitung(
+                "Lengan resultan dari dasar fondasi",
+                'y_"total"',
+                f"({momen}) / ({gaya})",
+                f"{n(m_total, 3)} / {n(total, 3)}",
+                m_total / total,
+                "m",
+                desimal=3,
+            )
+        if any(not k.ta for k in komponen):
+            lb.tulis("Tekanan air ikut dijumlahkan, sama seperti pada diagram.", "")
+    lb.hitung(
+        "Gaya selebar abutmen",
+        'F_"B"',
+        f"{gaya} dot B",
+        f"{n(hv.total(), 3)} dot {n(t.lebar_m)}",
+        hv.total() * t.lebar_m,
+        "kN",
+        desimal=1,
+    )
+    lb.hitung(
+        "Momen selebar abutmen",
+        'M_"B"',
+        f"{momen} dot B",
+        f"{n(hv.momen(), 3)} dot {n(t.lebar_m)}",
+        hv.momen() * t.lebar_m,
+        "kNm",
+        desimal=1,
+    )
+
+
+# ---------------------------------------------------------------------------
 # Rekapitulasi
 # ---------------------------------------------------------------------------
 def _rekap(lb: Lembar, t: TekananTanah, hasil: HasilTanah) -> None:
@@ -1275,6 +1458,8 @@ def susun_lembar(p: Proyek) -> Lembar:
     _data_input(lb, p, hasil)
     _koefisien(lb, t, hasil)
 
+    # Gaya pasif dan berat tumit tergambar pada diagram varian lateral pertama.
+    bersama = next((f"gbr-{v}" for v in ("A", "D") if hasil.ambil(v)), "")
     for hv in hasil.varian:
         if hv.varian == "AE":
             continue
@@ -1283,13 +1468,20 @@ def susun_lembar(p: Proyek) -> Lembar:
             lb.gambar(
                 svg_beban(p, hv.varian, "nominal", hasil=hasil),
                 f"Beban nominal varian {NAMA_VARIAN[hv.varian].lower()} pada kepala jembatan.",
+                f"gbr-{hv.varian}",
             )
             for k in hv.komponen:
                 _komponen_belakang(lb, t, hv, k, hasil.heq_m)
+            satu = INDEKS[hv.komponen[0].kode]
+            miring = 'h"' if hv.komponen[0].gaya_h_kn_m < hv.komponen[0].gaya_kn_m - 1e-9 else ""
+            gaya = f'E_"{satu},{miring}' if miring else f'E_"{satu}"'
+            _jumlah(lb, t, hv, f"gbr-{hv.varian}", (gaya, f'M_"{satu}"'))
         elif hv.varian == "P":
             _pasif(lb, t, hv)
+            _jumlah(lb, t, hv, bersama, ('E_"p"', 'M_"p"'))
         else:
             _vertikal(lb, t, hv)
+            _jumlah(lb, t, hv, bersama, ("W", "M"))
     if p.aktif("EAE"):
         ae = hasil.ambil("AE")
         lb.bab(JUDUL_VARIAN["AE"])
@@ -1297,8 +1489,12 @@ def susun_lembar(p: Proyek) -> Lembar:
             lb.gambar(
                 svg_beban(p, "AE", "nominal", hasil=hasil),
                 "Inkremen dinamis tekanan tanah aktif akibat gempa.",
+                "gbr-AE",
             )
         _gempa(lb, p, hasil, ae)
+        if ae is not None and ae.total() > 0:
+            gaya = 'Delta E_"AE,h"' if sudut_resultan(t) else 'Delta E_"AE"'
+            _jumlah(lb, t, ae, "gbr-AE", (gaya, 'M_"AE"'))
 
     _rekap(lb, t, hasil)
     if hasil.peringatan:

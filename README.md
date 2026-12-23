@@ -719,6 +719,8 @@ yang tampil di halaman ikut dihitung.
 - **Kop:** Client = Klien, Project = Nama proyek, Project No = Nomor dokumen, Job = Pekerjaan,
   Version = Revisi, Engineer = Penyusun, Checked By = Pemeriksa, Reviewer = Peninjau. Semuanya
   diisi di halaman Proyek (Klien, Pekerjaan, dan Peninjau baru di skema 1.23).
+- **Jumlah tiap varian:** tekanan total per kedalaman, jumlah gaya dan momen, lengan resultan,
+  serta nilainya selebar B. Besarannya sama dengan yang tertulis pada diagram beban.
 - **Kolom kanan:** OK / NOT OK untuk batas berlakunya rumus, mis. β <= φ'. Lembar ini
   menghitung beban, bukan kapasitas, jadi tidak ada pemeriksaan kekuatan.
 - **Berkas `.typ`** berdiri sendiri: templat dan gambar sudah di dalamnya, sehingga dapat
