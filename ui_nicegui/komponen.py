@@ -31,6 +31,30 @@ IKON_STATUS: dict[KodeStatus, str] = {
     "error": "cancel",
 }
 
+#: Koma desimal: isian angka peramban membuang koma, sehingga "18,5" menjadi 185.
+#: Koma yang diketik atau ditempel diubah menjadi titik.
+SKRIP_KOMA = """<script>
+(function () {
+  if (window.__komaDesimal) return;
+  window.__komaDesimal = true;
+  const angka = (e) => e.target instanceof HTMLInputElement && e.target.type === 'number';
+  const sisip = (e, teks) => {
+    e.preventDefault();
+    document.execCommand('insertText', false, teks);
+  };
+  document.addEventListener('beforeinput', (e) => {
+    if (e.inputType === 'insertText' && e.data === ',' && angka(e)) sisip(e, '.');
+  }, true);
+  document.addEventListener('paste', (e) => {
+    const teks = angka(e) ? e.clipboardData.getData('text').trim() : '';
+    if (!teks.includes(',')) return;
+    // Pemisah yang muncul terakhir adalah desimal; yang lain pemisah ribuan.
+    const koma = teks.lastIndexOf(',') > teks.lastIndexOf('.');
+    sisip(e, koma ? teks.replaceAll('.', '').replace(',', '.') : teks.replaceAll(',', ''));
+  }, true);
+})();
+</script>"""
+
 #: Tooltip umum: elemen ber-``data-tip`` (mis. bagian SVG) menampilkan teksnya saat
 #: disorot mouse. Dipasang sekali per klien oleh kerangka aplikasi.
 SKRIP_TIP = """<script>

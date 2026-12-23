@@ -472,6 +472,7 @@ def kerangka(rute: dict[str, Callable[[], None]]) -> None:
     """Bangun kerangka aplikasi dan sub-halaman."""
     tema.pasang()
     ui.add_head_html(k.SKRIP_TIP)
+    ui.add_head_html(k.SKRIP_KOMA)
     app.storage.client["tema"] = ui.dark_mode(gelap())
     ui.query("body").classes("latar")
     palet = palet_perintah()
