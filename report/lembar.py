@@ -20,6 +20,8 @@ from report.data_laporan import DISCLAIMER
 TEMPLAT_LEMBAR = Path(__file__).parent / "typst" / "lembar_hitung.typ"
 
 SNI_1725 = "SNI 1725:2016"
+SNI_2833 = "SNI 2833:2016"
+PBM_2025 = "PBM 13/P/BM/2025"
 
 
 # ---------------------------------------------------------------------------

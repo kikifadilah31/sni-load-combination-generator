@@ -94,7 +94,7 @@ def halaman() -> None:
                     ui.input(label, value=getattr(m, kolom)).props("debounce=400").classes(
                         "flex-1"
                     ).on_value_change(k.perbarui("meta", kolom)).tooltip(
-                        "Tampil di kop lembar hitung Tekanan Tanah dan Beban Angin"
+                        "Tampil di kop lembar hitung Tekanan Tanah, Beban Angin, dan Gempa"
                     ).mark(f"proyek-{kolom}")
 
             def tanggal(e: object) -> None:

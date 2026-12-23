@@ -14,8 +14,11 @@ from core.loads.spektrum import KelasSitusSpesifik, parameter_spektrum
 from core.models import Gempa as GempaModel
 from core.naming import sanitasi_nama
 from core.seismic import jumlah_varian
+from report.lembar_gempa import KODE_GEMPA, sumber_lembar_gempa
+from report.pdf import buat_pdf_beban_gempa
 from ui_nicegui import grafik, shell
 from ui_nicegui import komponen as k
+from ui_nicegui.halaman.lembar import baris_unduh
 from ui_nicegui.state import SESI
 
 
@@ -483,6 +486,20 @@ def halaman() -> None:
         ui.switch("Gempa vertikal ekivalen (EQV)", value=p.aktif("EQV")).props(
             "dense"
         ).on_value_change(_nyalakan("EQV"))
+    unduh = baris_unduh(
+        "beban_gempa",
+        "gempa",
+        lambda: SESI.efektif,
+        sumber_lembar_gempa,
+        buat_pdf_beban_gempa,
+    )
+
+    def selaraskan_unduh() -> None:
+        pr = SESI.proyek
+        unduh.set_visibility(pr.gempa.spektrum.aktif or any(pr.aktif(kode) for kode in KODE_GEMPA))
+
+    selaraskan_unduh()
+    SESI.dengar_untuk(unduh, selaraskan_unduh)
     _ringkasan_arah()
 
     with k.tata_letak() as (kiri, kanan):

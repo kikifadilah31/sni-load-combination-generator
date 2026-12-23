@@ -109,7 +109,7 @@
   // Pecahan di dalam kalimat ditampilkan ukuran penuh
   show math.equation.where(block: false): it => {
     if it.has("label") and it.label == <disp> { it } else {
-      [#math.equation(block: false, math.display(it.body)) <disp>]
+      [#math.equation(block: false, math.display(it.body))<disp>]
     }
   }
 

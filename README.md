@@ -1239,6 +1239,24 @@ pengguna. Load case RS hanya ditulis bila EQ aktif dan mode analisis
 response spectrum; selain itu hanya fungsinya (V-39). Grafik dan tabel
 T - C_sm tampil di halaman Gempa, laporan PDF bagian 4b, dan `spektrum.csv`.
 
+### Lembar hitung Gempa
+
+**Unduh Typst** dan **Unduh PDF** di atas halaman Gempa menghasilkan lembar hitung dengan kop
+dan tata letak yang sama seperti lembar Tekanan Tanah dan Beban Angin, tanpa perlu Generate dan
+pada kedua mode proyek. Hanya beban yang aktif (EQ, EQV, EQK, EQKZ) yang ditulis.
+
+- **Spektrum:** interpolasi F_PGA, F_a, F_v, lalu A_s, S_DS, S_D1, T_s, T_0, zona gempa, ketiga
+  cabang C_sm, dan kurvanya.
+- **Koefisien gaya:** tabel C_sm / R tiap target pada beberapa periode. Tools tidak menerima
+  periode getar T dan berat W_t, jadi lembar ini berhenti pada koefisien terhadap W_t, bukan kN.
+- **Arah:** 1/R dan r/R tiap target, denah arah, dan faktor bertanda tiap varian.
+- **Gempa saat konstruksi:** spektrum / 2, 1/(R x pengali), dan vertikal 2/3 tanpa R.
+- **Rekapitulasi:** faktor beban gempa pada kombinasi yang aktif, termasuk ASD x 0,70.
+- **Kolom kanan:** OK / NOT OK untuk pengali R saat konstruksi, paling besar 1,5.
+
+Respons spektra yang nonaktif, kelas situs SF, atau PGA / S_s / S_1 yang masih 0 ditulis sebagai
+keterangan; faktor R dan arahnya tetap dihitung.
+
 ## Load case gempa response spectrum
 
 Hasil **response spectrum** juga bukan static load case: ia lahir dari Response

@@ -169,7 +169,7 @@ def svg_angin(
     return k.svg(lebar, y_tanah + 26, "Beban angin pada struktur atas", f" {FONT}")
 
 
-def _langkah_sumbu(maks: float, banyak: int = 5) -> float:
+def langkah_sumbu(maks: float, banyak: int = 5) -> float:
     """Jarak garis bantu 1 / 2 / 5 x 10^n."""
     kasar = maks / banyak
     dasar: float = 10.0 ** math.floor(math.log10(kasar))
@@ -199,7 +199,7 @@ def svg_profil_angin(profil: ProfilAngin, ews: bool = True, pal: Palet = TERANG)
         atas = 44.0 + i * (tinggi_panel + 44.0)
         dasar = atas + tinggi_panel
         nilai = [v for _, data, _, _ in seri for v in data] + ([minimum] if minimum else [])
-        jarak = _langkah_sumbu(max(nilai))
+        jarak = langkah_sumbu(max(nilai))
         puncak = math.ceil(max(nilai) / jarak - 1e-9) * jarak
 
         def py(v: float, dasar: float = dasar, puncak: float = puncak) -> float:
@@ -256,7 +256,7 @@ def svg_profil_angin(profil: ProfilAngin, ews: bool = True, pal: Palet = TERANG)
             for nomor, (a, b) in enumerate(pairwise(tepi), start=1):
                 k.teks((px(a) + px(b)) / 2, atas - 5, f"B{nomor}", pal.redup, 11, "middle")
 
-    jarak = _langkah_sumbu(panjang, 8)
+    jarak = langkah_sumbu(panjang, 8)
     for j in range(math.floor(panjang / jarak + 1e-9) + 1):
         k.garis(px(j * jarak), dasar, px(j * jarak), dasar + 5, pal.garis, stroke_width="1")
         k.teks(px(j * jarak), dasar + 18, angka(j * jarak, 0), pal.redup, 10, "middle")

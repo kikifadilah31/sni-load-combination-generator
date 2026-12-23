@@ -32,10 +32,19 @@ from core.loads.tanah import (
     tegangan_geofoam,
 )
 from core.models import Proyek, TekananTanah
-from report.lembar import SNI_1725, Lembar, kutip, n, sudut, sumber_lembar, teks_angka, teks_bebas
+from report.lembar import (
+    SNI_1725,
+    SNI_2833,
+    Lembar,
+    kutip,
+    n,
+    sudut,
+    sumber_lembar,
+    teks_angka,
+    teks_bebas,
+)
 from report.tanah_svg import svg_beban, svg_geometri
 
-SNI_2833 = "SNI 2833:2016"
 NCHRP = "NCHRP Report 529"
 
 JUDUL_VARIAN = {

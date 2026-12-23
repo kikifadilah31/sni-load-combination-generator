@@ -38,9 +38,8 @@ from core.loads.angin import (
 from core.loads.lane_d import elemen_proyek
 from core.models import BebanAngin, ElemenModel, Proyek
 from report.angin_svg import svg_angin, svg_profil_angin
-from report.lembar import SNI_1725, Lembar, n, sumber_lembar, teks_angka, teks_bebas
+from report.lembar import PBM_2025, SNI_1725, Lembar, n, sumber_lembar, teks_angka, teks_bebas
 
-PBM = "PBM 13/P/BM/2025"
 KOSONG = "\u2014"
 NAMA = {
     "EWS": "Angin pada Struktur (EWS)",
@@ -393,7 +392,7 @@ def _ewk(lb: Lembar, p: Proyek) -> None:
         f"((ln({n(ba.periode_ulang_konstruksi_tahun)})) / "
         f"(ln({n(ba.periode_ulang_rencana_tahun)})))^2",
         f,
-        acuan=f"{PBM} Ps.5.1.9",
+        acuan=f"{PBM_2025} Ps.5.1.9",
         desimal=4,
     )
     v_dz = kecepatan_rencana(ba)
@@ -682,7 +681,7 @@ def susun_lembar(p: Proyek) -> Lembar:
         "Perhitungan beban angin per meter panjang jembatan"
         + (f" untuk {', '.join(SEBUTAN[k] for k in kode)}" if kode else "")
         + f", mengacu pada {SNI_1725} Pasal 9.6"
-        + (f" dan {PBM} Pasal 5.1.9" if "EWK" in kode else "")
+        + (f" dan {PBM_2025} Pasal 5.1.9" if "EWK" in kode else "")
         + ". Nilai pada langkah hitungan adalah beban nominal, belum dikalikan faktor beban.",
         "",
     )
