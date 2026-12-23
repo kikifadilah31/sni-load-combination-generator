@@ -181,7 +181,8 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
     #rumus("ta_lateral")
     Koefisien tekanan tanah diam bergantung pada sudut geser efektif dan rasio
     overkonsolidasi (@eq-ta_k0); koefisien aktif mengikuti teori Coulomb
-    (@eq-ta_ka, Gambar 1). Sudut $theta$ diukur dari horizontal di sisi urukan;
+    (@eq-ta_ka, Gambar 1). Sudut dinding yang dilaporkan diukur dari horizontal di sisi
+    urukan (> 90° condong ke kaki); $theta$ pada rumus = 180° dikurangi sudut itu;
     resultan aktif membentuk sudut $delta$ terhadap normal muka belakang, dengan
     $delta$ dari uji atau Tabel 6.
     #rumus("ta_k0")
@@ -198,6 +199,13 @@ Mode: *#d.pola.mode* - #d.pola.keterangan. Jumlah pola: #d.pola.jumlah.
     ekivalen (@eq-ta_fluida, Tabel 7).
     #rumus("ta_fluida")
     #tabel(d.tanah.tabel_7)
+    #if d.tanah.geofoam [
+      Dinding proyek ini menahan timbunan geofoam (NCHRP Report 529 Bab 6,
+      @eq-ta_geofoam), yang menggantikan koefisien $k_a$ dan $k_0$ di atas. Beban di
+      atas geofoam menekan dinding sebesar 1/10 tegangan vertikalnya, merata setinggi
+      dinding; tekanan aktif tanah asli di belakang bidang galian diteruskan penuh.
+      #rumus("ta_geofoam")
+    ]
     Beban tambahan merata (timbunan merata) dan beban lalu lintas di atas urukan
     menambah tekanan lateral
     yang konstan terhadap kedalaman (@eq-ta_timbunan, @eq-ta_beban_hidup); tinggi

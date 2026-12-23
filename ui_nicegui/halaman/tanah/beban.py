@@ -479,7 +479,13 @@ def _koefisien() -> None:
         (nama, angka(koef[kunci], 3), ket)
         for nama, kunci, ket in (
             ("k0", "k0", f"Koefisien tekanan tanah diam, OCR {angka(t.ocr, 2)}"),
-            ("ka", "ka", "Koefisien aktif Coulomb"),
+            (
+                "ka",
+                "ka",
+                "Tanah asli di belakang geofoam (NCHRP 529 Pers.51)"
+                if t.metode_lateral == "geofoam"
+                else "Koefisien aktif Coulomb",
+            ),
             ("kp", "kp", f"Koefisien pasif: {LABEL_KP_MODE[t.kp_mode].split(':')[0]}"),
             ("R", "R", "Faktor reduksi kp"),
             ("K_AE", "K_AE", "Koefisien aktif gempa Mononobe-Okabe"),

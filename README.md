@@ -156,7 +156,7 @@ langkah yang perlu perhatian; klik untuk melihat daftarnya.
 | 2 | Geometri & Material | bentang, lebar lantai (m), override jumlah lajur, potongan melintang interaktif, material, klasifikasi, faktor eta |
 | 3 | Load Case | tipe beban aktif, varian, nama, sumber statik / construction stage, `LCTYPE` / `ANAL`, mode prategang |
 | 4 | Beban Lalu Lintas | tabel elemen dari CSV / MCT model, BTR + BGT riil per pola, gaya rem, gaya sentrifugal dan alinemen |
-| 5 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
+| 5 | Tekanan Tanah | tekanan tanah (TA) pada kepala jembatan: k0 / ka / kp (rumus, Gambar 2 / 3 x R, manual), fluida ekivalen, timbunan geofoam (NCHRP 529), beban tambahan, air, ilustrasi geometri (θ, β, δ) dan beban, tabel bantu Tabel 6 - 9; tekanan tanah aktif gempa Mononobe-Okabe (EAE, SNI 2833 Ps.9.6) |
 | 6 | Beban Angin | angin pada struktur atas (EWS) dan kendaraan (EWL), sudut serang, angin saat konstruksi |
 | 7 | Gempa | sudut serang, rasio ortogonal, target desain, respons spektra SNI 2833, nama load case RS, EQV, gempa saat konstruksi |
 | 8 | Pola Pembebanan | pola papan catur atau kustom, estimasi jumlah kombinasi |
@@ -679,9 +679,35 @@ ada di [`core/loads/tanah.py`](core/loads/tanah.py), ilustrasinya di
 | ka Coulomb (θ, δ, β sesuai Gambar 1; δ dapat dipilih dari Tabel 6) | Ps.7.4.4.7 Pers.8-9 |
 | p_p = kp·γs·z + 2c·√kp | Ps.7.4.4.8 Pers.10 |
 | Fluida ekivalen γeq (Tabel 7, interpolasi β 0-25°), p_v = p_h·tan β | Ps.7.4.4.9 Pers.11-13 |
+| Geofoam: K_A tanah asli di bidang galian, 1/10 σ_v dari beban di atasnya | NCHRP Report 529 Bab 6 Pers.51-52 (bukan SNI) |
 | Beban tambahan merata (SNI: "timbunan merata") p = ks·qs, mis. perkerasan atau pelat injak; lalu lintas tidak dimasukkan di sini | Ps.7.4.5.1 Pers.21 |
 | Beban hidup tambahan p = k·γs·h_eq (Tabel 8 / 9 atau tanah 0,7 m) | Ps.7.4.5.4 Pers.26, Ps.7.4 |
 | Faktor beban layan / ultimit biasa / terkurangi | Tabel 5 |
+
+### Metode Geofoam
+
+Pilih **Geofoam EPS** di tab Tanah untuk timbunan blok EPS di belakang dinding
+(skema 1.22). SNI 1725 tidak mengaturnya, jadi hitungannya mengikuti NCHRP Report 529
+Bab 6; faktor beban tetap Tabel 5 SNI.
+
+| Komponen varian A | Nilai |
+|---|---|
+| Perkerasan, q_s, dan beban hidup (18 × h_eq bila γ_s = 18) | 1/10 tegangan vertikalnya, merata setinggi H |
+| Tanah asli di belakang geofoam | segitiga ½·γs·H²·K_A, diteruskan penuh sebagai gaya mendatar |
+| Berat geofoam sendiri | diabaikan |
+
+**Sudut galian** tanah asli diukur dari horizontal, mulai dari ujung tumit (90° = tegak).
+K_A memakai φ' tanah asli dan δ = φ'. Bila sudut galian ≤ φ', K_A = 0 dan muncul
+peringatan untuk membuktikan stabilitas lerengnya. Gambar geometri menampilkan blok EPS,
+perkerasan, garis galian beserta kemiringannya (V : H), dan arah P_A.
+
+- γ_s, γ_sat, dan φ' menjadi milik **tanah asli**, juga untuk tanah pasif di depan dinding.
+- Dinding dianggap tegak dan permukaan datar; isian δ, β, θ, dan OCR tidak dipakai.
+- Varian **D** tidak dihitung. Varian **V** berisi geofoam dan perkerasan di atas tumit.
+- **EAE**: Mononobe-Okabe pada bidang galian. Inersia perkerasan dianggap ditahan gesekan
+  antarblok (tan 30°); peringatan muncul bila k_h melebihinya.
+- **Tidak dihitung:** gaya angkat air pada geofoam, tegangan izin blok EPS, dan stabilitas
+  lereng galian.
 
 ### Tekanan tanah aktif gempa (EAE)
 
@@ -692,7 +718,7 @@ Mononobe-Okabe menurut SNI 2833:2016 Ps.9.6:
 | Besaran | Rujukan |
 |---|---|
 | k_h = 0,5·A_s; A_s = F_PGA·PGA dari spektrum halaman Gempa, atau isian manual; k_v umumnya 0 | Pers.79 |
-| θ = arctan(k_h / (1 − k_v)); K_AE dengan β_a = 90° − θ dinding, i = β urukan | Pers.76 |
+| θ = arctan(k_h / (1 − k_v)); K_AE dengan β_a = θ dinding − 90°, i = β urukan | Pers.76 |
 | E_AE = ½·γ·H²·(1 − k_v)·K_AE | Pers.75 |
 | ΔE_AE = E_AE − ½·γ·H²·ka, segitiga terbalik: p_atas = 2ΔE_AE/H, nol di dasar, resultan 2H/3 dari dasar | tools |
 
@@ -708,12 +734,14 @@ Hp, dan **V** (berat tanah di atas tumit). Lengan gaya lateral diukur dari dasar
 fondasi; lengan V dari ujung kaki. V mencakup baji tanah di atas muka belakang
 yang miring.
 
-**Sudut dinding θ** mengikuti Gambar 1: diukur dari horizontal di sisi urukan
+**Sudut dinding θ** diukur dari horizontal di sisi urukan
 pada kaki muka belakang. θ = 90° berarti tegak; θ > 90° berarti puncak muka
 belakang condong ke arah kaki. Muka depan tetap tegak, dan **tebal dinding**
 diukur di dasar dinding (tepat di atas telapak). Resultan aktif Coulomb
 membentuk sudut δ terhadap normal muka belakang, yaitu δ + θ − 90 di bawah
-horizontal.
+horizontal. Gambar 1 SNI mengukur θ dari sisi dinding, sehingga θ di Pers.8-9 = 180° − θ
+isian. Sampai v2.7.2 konversi ini belum ada: ka dan K_AE untuk θ ≠ 90° tertukar arahnya
+(θ > 90° terlalu kecil), jadi hitung ulang proyek dengan dinding miring.
 
 Halaman ini menampilkan dua gambar penampang sesuai skala masukan:
 
@@ -757,11 +785,10 @@ baru diubah.
 
 Asumsi dan batasan:
 
-- **Timbunan ringan (geofoam, mortar busa):** γ_s boleh berapa pun di atas 0. Di bawah
-  10 kN/m³ muncul peringatan (V-45), karena koefisien SNI disusun untuk tanah. Beban hidup
-  γ_s × h_eq ikut mengecil, jadi pilih "Tidak ditinjau" lalu isi q_s, mis. 18 × h_eq. Urukan
-  dihitung satu lapis: tanah asli di belakang geofoam dan gaya angkat air tidak dihitung, dan
-  γ_s yang sama dipakai untuk tanah pasif di depan dinding.
+- **Timbunan ringan selain metode Geofoam (mis. mortar busa):** γ_s boleh berapa pun di
+  atas 0. Di bawah 10 kN/m³ muncul peringatan (V-45), karena koefisien SNI disusun untuk
+  tanah. Beban hidup γ_s × h_eq ikut mengecil, jadi pilih "Tidak ditinjau" lalu isi q_s,
+  mis. 18 × h_eq.
 - **kp (OQ-29):** SNI memberi kp tanah nonkohesif lewat grafik Gambar 2 dan 3. Ada
   tiga mode:
   - **rumus** (bawaan): kp Rankine untuk δ = 0 dan kp Coulomb untuk δ > 0, dengan

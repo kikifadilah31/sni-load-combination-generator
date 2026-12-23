@@ -481,6 +481,7 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
     from report.tanah_svg import angka_gamma, svg_beban, svg_geometri
 
     t = p.tekanan_tanah
+    geofoam = t.metode_lateral == "geofoam"
     hasil = hitung(p)
     gambar["tanah_geometri.svg"] = svg_geometri(t).encode("utf-8")
     terpakai = varian_terpakai(p, hasil)
@@ -583,8 +584,13 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
         gempa = (
             f"Sumber A_s: {LABEL_SUMBER_AS[t.sumber_as]}; A_s = {f(a_s, 3)} ({sumber}). "
             f"k_h = 0,5 A_s = {f(c.get('kh', 0.0), 3)}, k_v = {f(t.kv, 2)}, θ = "
-            f"{f(c.get('theta_s', 0.0), 2)}°, β_a = 90° − θ dinding = "
-            f"{f(90.0 - t.theta_deg, 1)}°, i = β = {f(t.beta_deg, 1)}°."
+            f"{f(c.get('theta_s', 0.0), 2)}°, "
+            + (
+                f"bidang galian tanah asli {f(t.geofoam_sudut_deg, 1)}° dari horizontal, i = 0°."
+                if geofoam
+                else f"β_a = θ dinding − 90° = {f(t.theta_deg - 90.0, 1)}°, "
+                f"i = β = {f(t.beta_deg, 1)}°."
+            )
         )
         if ae is not None:
             gempa += (
@@ -598,21 +604,34 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
             gempa += " Tekanan tanah gempa tidak dapat dihitung (lihat peringatan)."
     if t.kp_mode == "grafik":
         koef += f" (kp = R x {f(t.kp_grafik, 2)} dari Gambar 2, δ_p = {f(delta_pasif(t), 1)}°)"
-    if t.theta_deg != 90:
+    if t.theta_deg != 90 and not geofoam:
+        koef += f"; θ Gambar 1 = 180° − θ = {f(180.0 - t.theta_deg, 1)}°"
         koef += f"; resultan aktif {f(sudut_resultan(t), 1)}° di bawah horizontal"
     air = (
         "kering"
         if t.muka_air_m is None
         else f"muka air {f(t.muka_air_m)} m di atas dasar, γ_sat = {f(t.gamma_sat_kn_m3, 1)} kN/m³"
     )
+    if geofoam:
+        bahan = (
+            f"Timbunan geofoam γ_EPS = {angka_gamma(t.geofoam_gamma_kn_m3)} kN/m³ di bawah "
+            f"perkerasan {f(t.geofoam_perkerasan_m)} m (γ = "
+            f"{f(t.geofoam_gamma_perkerasan_kn_m3, 1)} kN/m³); tanah asli γ_s = "
+            f"{angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = δ = {f(t.phi_deg, 1)}°, digali "
+            f"{f(t.geofoam_sudut_deg, 1)}° dari horizontal"
+        )
+    else:
+        bahan = (
+            f"Urukan γ_s = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {f(t.phi_deg, 1)}°, "
+            f"OCR = {f(t.ocr)}, δ = {f(t.delta_deg, 1)}°, β = {f(t.beta_deg, 1)}°, "
+            f"θ = {f(t.theta_deg, 1)}°"
+        )
     return {
         "ringkasan": (
             f"Dinding H = {f(t.tinggi_m)} m, lebar tinjau B = {f(t.lebar_m)} m; telapak "
             f"{f(t.lebar_kaki_m + t.tebal_dinding_m + t.lebar_tumit_m)} m (kaki "
             f"{f(t.lebar_kaki_m)} m, dinding {f(t.tebal_dinding_m)} m di dasar, tumit "
-            f"{f(t.lebar_tumit_m)} m), tebal {f(t.tebal_telapak_m)} m. Urukan γ_s = "
-            f"{angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {f(t.phi_deg, 1)}°, OCR = {f(t.ocr)}, "
-            f"δ = {f(t.delta_deg, 1)}°, β = {f(t.beta_deg, 1)}°, θ = {f(t.theta_deg, 1)}°; {air}. "
+            f"{f(t.lebar_tumit_m)} m), tebal {f(t.tebal_telapak_m)} m. {bahan}; {air}. "
             f"Metode lateral: {LABEL_METODE_LATERAL[t.metode_lateral]}. Beban tambahan merata "
             f"q_s = {f(t.qs_kpa, 1)} kPa; beban hidup: {LABEL_BEBAN_HIDUP_TANAH[t.beban_hidup]} "
             f"(h_eq = {f(hasil.heq_m)} m). Tanah pasif setinggi {f(t.tinggi_pasif_m)} m, "
@@ -628,6 +647,7 @@ def _tanah(paket: Paket, gambar: dict[str, bytes]) -> dict[str, Any] | None:
         "tabel_9": tabel_9,
         "tabel_r": tabel_r,
         "gempa": gempa,
+        "geofoam": geofoam,
         "catatan": [h.label + ": " + h.catatan for h in terpakai if h.catatan],
     }
 

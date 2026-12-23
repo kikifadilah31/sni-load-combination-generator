@@ -150,6 +150,7 @@ LABEL_SUMBER_TINGGI = {
 LABEL_METODE_LATERAL = {
     "koefisien": "Koefisien k0 / ka (Pers.5-9)",
     "fluida_ekivalen": "Fluida ekivalen Tabel 7 (urukan free draining, H <= 6 m)",
+    "geofoam": "Geofoam EPS (NCHRP Report 529)",
 }
 LABEL_TANAH_FLUIDA = {
     "lepas": "Pasir atau kerikil lepas/gembur",

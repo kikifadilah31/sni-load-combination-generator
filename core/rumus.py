@@ -477,7 +477,7 @@ TA_KA = Rumus(
     pasal="SNI 1725:2016 Ps.7.4.4.7 Pers.8-9",
     keterangan=(
         "delta sudut geser urukan-dinding (uji laboratorium atau Tabel 6), beta kemiringan "
-        "urukan, theta sudut dinding belakang terhadap horizontal (90 derajat = vertikal). "
+        "urukan, theta sudut dinding belakang menurut Gambar 1 = 180 derajat - theta isian. "
         "Resultan aktif membentuk sudut delta terhadap normal dinding."
     ),
 )
@@ -505,6 +505,27 @@ TA_FLUIDA = Rumus(
     keterangan=(
         "gamma_eq dari Tabel 7 (tidak kurang dari 4,8 kN/m3), hanya untuk urukan free "
         "draining dan dinding setinggi maks. 6 m. Resultan bekerja pada H/3 dari dasar."
+    ),
+)
+
+TA_GEOFOAM = Rumus(
+    kunci="ta_geofoam",
+    judul="Tekanan pada dinding dengan timbunan geofoam",
+    typst=(
+        "p = 1/10 sigma_v #h(2em) P_A = 1/2 gamma_s H^2 K_A #h(2em) "
+        "K_A = lr([ frac(sin(theta - phi) slash sin theta, sqrt(sin(theta + delta)) + "
+        "sqrt(sin(phi + delta) sin phi slash sin theta)) ])^2"
+    ),
+    teks=(
+        "p = 0,1 x sigma_v; P_A = 1/2 gamma_s H^2 K_A; K_A = [ (sin(theta - phi) / sin(theta)) / "
+        "(akar(sin(theta + delta)) + akar(sin(phi + delta) sin(phi) / sin(theta))) ]^2"
+    ),
+    pasal="NCHRP Report 529 Bab 6.2 Pers.51-52",
+    keterangan=(
+        "sigma_v = tegangan vertikal perkerasan, q_s, dan beban hidup di atas geofoam. gamma_s, "
+        "phi = tanah asli di belakang geofoam; theta = sudut galiannya dari horizontal; "
+        "delta = phi. P_A diteruskan penuh ke dinding; K_A = 0 bila theta <= phi. Tekanan "
+        "akibat berat geofoam diabaikan."
     ),
 )
 
@@ -551,7 +572,7 @@ TA_GEMPA_KAE = Rumus(
     pasal="SNI 2833:2016 Ps.9.6 Pers.76, 79",
     keterangan=(
         "A_s = F_PGA x PGA percepatan puncak di permukaan; k_v umumnya 0. beta_a kemiringan "
-        "dinding terhadap vertikal (90 derajat - theta SNI 1725), i kemiringan timbunan, "
+        "dinding terhadap vertikal (theta isian - 90 derajat), i kemiringan timbunan, "
         "delta sudut geser tanah-dinding. Dengan k_h = 0, K_AE sama dengan ka Coulomb."
     ),
 )
@@ -613,6 +634,7 @@ SEMUA: dict[str, Rumus] = {
         TA_KA,
         TA_KP,
         TA_FLUIDA,
+        TA_GEOFOAM,
         TA_TIMBUNAN,
         TA_BEBAN_HIDUP,
         TA_GEMPA_KAE,

@@ -27,11 +27,16 @@ from __future__ import annotations
 import itertools
 import math
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from core import sni_data
 from core.models import Proyek, TekananTanah
+
+#: NCHRP Report 529 Bab 6.2: tekanan horizontal geofoam = 1/10 tegangan vertikal.
+RASIO_LATERAL_GEOFOAM = 0.1
+#: Sudut geser antarblok EPS (derajat) untuk menahan gaya inersia perkerasan (Bab 6.3).
+DELTA_GEOFOAM_DEG = 30.0
 
 #: Urutan varian TA (sama dengan YAML ``tipe_beban.TA.varian``).
 URUTAN_VARIAN = ("A", "D", "P", "V")
@@ -50,6 +55,9 @@ LABEL_KOMPONEN = {
     "pasif": "Tanah pasif",
     "berat_tumit": "Tanah di atas tumit",
     "gempa": "Inkremen dinamis ΔE_AE",
+    "tanah_asli": "Tanah asli di belakang geofoam",
+    "perkerasan": "Perkerasan (0,1 σ_v)",
+    "berat_geofoam": "Geofoam dan perkerasan di atas tumit",
 }
 
 Titik = tuple[float, float]
@@ -78,7 +86,10 @@ def k0(phi_deg: float, ocr: float = 1.0) -> float:
 
 
 def ka_coulomb(phi_deg: float, delta_deg: float, beta_deg: float, theta_deg: float) -> float:
-    """Koefisien aktif Coulomb (Pers.8-9, notasi Gambar 1)."""
+    """Koefisien aktif Coulomb (Pers.8-9, notasi Gambar 1).
+
+    Untuk sudut dari isian halaman pakai :func:`ka_muka`.
+    """
     phi, delta, beta, theta = (_rad(x) for x in (phi_deg, delta_deg, beta_deg, theta_deg))
     if beta_deg > phi_deg:
         raise GeometriTidakValid(
@@ -92,12 +103,40 @@ def ka_coulomb(phi_deg: float, delta_deg: float, beta_deg: float, theta_deg: flo
     return math.sin(theta + phi) ** 2 / (gam * math.sin(theta) ** 2 * math.sin(theta - delta))
 
 
+def ka_muka(phi_deg: float, delta_deg: float, beta_deg: float, muka_deg: float) -> float:
+    """ka Coulomb untuk muka miring ``muka_deg``, diukur dari horizontal di sisi tanah.
+
+    Inilah sudut isian halaman (theta dinding, sudut galian geofoam): > 90 berarti
+    puncak menjauhi tanah sehingga tanah menumpu pada muka itu. Gambar 1 mengukur theta
+    dari sisi dinding, jadi theta Pers.8 = 180 - muka. Muka yang tidak lebih curam dari
+    phi tidak ditekan, karena tanah di bawahnya stabil sendiri.
+    """
+    if beta_deg <= phi_deg and muka_deg <= phi_deg:
+        return 0.0
+    return ka_coulomb(phi_deg, delta_deg, beta_deg, 180.0 - muka_deg)
+
+
+def kae_muka(
+    phi_deg: float, delta_deg: float, beta_deg: float, muka_deg: float, theta_s_deg: float
+) -> float:
+    """K_AE Mononobe-Okabe untuk muka miring; ``muka_deg`` seperti pada :func:`ka_muka`."""
+    if beta_deg <= phi_deg - theta_s_deg and muka_deg <= phi_deg - theta_s_deg:
+        return 0.0
+    return kae_mononobe_okabe(phi_deg, delta_deg, beta_deg, muka_deg - 90.0, theta_s_deg)
+
+
+def ka_geofoam(phi_deg: float, sudut_deg: float) -> float:
+    """K_A tanah asli pada bidang galian miring (NCHRP Report 529 Pers.51, delta = phi)."""
+    return ka_muka(phi_deg, phi_deg, 0.0, sudut_deg)
+
+
 def kae_mononobe_okabe(
     phi_deg: float, delta_deg: float, i_deg: float, beta_a_deg: float, theta_s_deg: float
 ) -> float:
     """Koefisien tekanan aktif seismik K_AE (SNI 2833:2016 Pers.76).
 
-    ``beta_a_deg`` kemiringan dinding terhadap vertikal (= 90 - theta SNI 1725),
+    ``beta_a_deg`` kemiringan dinding terhadap vertikal, positif bila
+    puncaknya menjauhi tanah (= 90 - theta Gambar 1 SNI 1725),
     ``i_deg`` kemiringan timbunan, ``theta_s_deg`` = arctan(k_h / (1 - k_v)).
     Dengan theta_s = 0 hasilnya sama dengan ka Coulomb.
     """
@@ -244,6 +283,8 @@ class Komponen:
     lengan_m: float
     #: False untuk tekanan air: dilaporkan tetapi tidak dikalikan faktor Tabel 5.
     ta: bool = True
+    #: (simbol, nilai) koefisien bila berbeda dari koefisien variannya.
+    koefisien: tuple[str, float] | None = None
 
     @property
     def label(self) -> str:
@@ -362,11 +403,95 @@ def _komponen_lateral(kode: str, titik: list[Titik], tinggi: float, sudut: float
 def sudut_resultan(t: TekananTanah) -> float:
     """Sudut resultan aktif Coulomb di bawah horizontal (derajat).
 
+    Metode geofoam: 0, karena P_A diteruskan penuh sebagai gaya horizontal.
+
     Resultan membentuk sudut delta terhadap normal muka belakang (Gambar 1).
     Normal itu sendiri miring (theta - 90) ke atas horizontal ke arah urukan,
     sehingga gaya pada dinding mengarah ke bawah sebesar delta + theta - 90.
     """
+    if t.metode_lateral == "geofoam":
+        return 0.0
     return t.delta_deg + (t.theta_deg - 90.0)
+
+
+def tanah_efektif(t: TekananTanah) -> TekananTanah:
+    """Masukan yang benar-benar dipakai: metode geofoam mengabaikan beta dan theta.
+
+    Pedoman NCHRP 529 berlaku untuk dinding tegak dan permukaan datar.
+    """
+    if t.metode_lateral != "geofoam":
+        return t
+    return t.model_copy(update={"beta_deg": 0.0, "theta_deg": 90.0})
+
+
+def tegangan_geofoam(t: TekananTanah, h_eq: float) -> dict[str, float]:
+    """Tegangan vertikal di puncak geofoam (kPa) per komponen."""
+    return {
+        "perkerasan": t.geofoam_gamma_perkerasan_kn_m3 * t.geofoam_perkerasan_m,
+        "timbunan": t.qs_kpa,
+        "beban_hidup": t.gamma_kn_m3 * h_eq,
+    }
+
+
+def _lateral_geofoam(t: TekananTanah, ka: float, h_eq: float) -> HasilVarian:
+    """Varian A metode geofoam: 0,1 sigma_v merata dan P_A tanah asli."""
+    h, zw = t.tinggi_m, _z_air(t)
+    zs = _titik_z(t)
+
+    def tegangan(z: float) -> float:
+        if zw is None or z <= zw:
+            return t.gamma_kn_m3 * z
+        return t.gamma_kn_m3 * zw + (t.gamma_sat_kn_m3 - t.gamma_w_kn_m3) * (z - zw)
+
+    komponen = []
+    if ka > 0:
+        komponen.append(
+            _komponen_lateral("tanah_asli", [(z, ka * tegangan(z)) for z in zs], h, 0.0)
+        )
+    for kode, sigma in tegangan_geofoam(t, h_eq).items():
+        if sigma > 0:
+            p = RASIO_LATERAL_GEOFOAM * sigma
+            komponen.append(
+                replace(
+                    _komponen_lateral(kode, [(0.0, p), (h, p)], h, 0.0),
+                    koefisien=("p/σ_v", RASIO_LATERAL_GEOFOAM),
+                )
+            )
+    if zw is not None and zw < h:
+        air = [(z, t.gamma_w_kn_m3 * max(z - zw, 0.0)) for z in zs]
+        komponen.append(_komponen_lateral("air", air, h, 0.0))
+    return HasilVarian(
+        varian="A",
+        label=_label_varian("A"),
+        simbol_k="ka",
+        k=ka,
+        sisi="belakang",
+        komponen=tuple(komponen),
+        faktor=_faktor("A"),
+        catatan=(
+            "Metode geofoam mengikuti NCHRP Report 529 Bab 6, bukan SNI 1725; faktor beban tetap "
+            "Tabel 5 SNI."
+        ),
+    )
+
+
+def _vertikal_geofoam(t: TekananTanah) -> HasilVarian:
+    """Varian V metode geofoam: blok EPS dan perkerasan di atas tumit."""
+    tebal_eps = t.tinggi_m - t.tebal_telapak_m - t.geofoam_perkerasan_m
+    w = t.lebar_tumit_m * (
+        t.geofoam_gamma_perkerasan_kn_m3 * t.geofoam_perkerasan_m
+        + t.geofoam_gamma_kn_m3 * tebal_eps
+    )
+    x = t.lebar_kaki_m + t.tebal_dinding_m + t.lebar_tumit_m / 2.0
+    return HasilVarian(
+        varian="V",
+        label=_label_varian("V"),
+        simbol_k="γ_EPS",
+        k=t.geofoam_gamma_kn_m3,
+        sisi="atas",
+        komponen=(Komponen("berat_geofoam", (), w, 0.0, w, x),),
+        faktor=_faktor("V"),
+    )
 
 
 def _lateral(t: TekananTanah, varian: str, k: float, fluida: bool, h_eq: float) -> HasilVarian:
@@ -596,11 +721,17 @@ def _periksa_timbunan_ringan(
     """Peringatan untuk geofoam atau mortar busa: rumus SNI disusun untuk tanah."""
     if t.gamma_kn_m3 >= GAMMA_TANAH_MIN:
         return
+    if t.metode_lateral == "geofoam":
+        peringatkan(
+            "gamma_kn_m3",
+            f"{t.gamma_kn_m3:g} kN/m3 terlalu ringan untuk tanah (16 - 20). Pada metode Geofoam "
+            "isian ini milik tanah asli di belakangnya, bukan geofoam.",
+        )
+        return
     peringatkan(
         "gamma_kn_m3",
-        f"{t.gamma_kn_m3:g} kN/m3 jauh lebih ringan dari tanah (16 - 20). Untuk "
-        "timbunan ringan, ambil phi' dari data bahannya; tekanan tanah asli di belakangnya "
-        "tidak dihitung.",
+        f"{t.gamma_kn_m3:g} kN/m3 jauh lebih ringan dari tanah (16 - 20). Untuk geofoam pilih "
+        "metode Geofoam; metode ini tidak menghitung tanah asli di belakangnya.",
     )
     if h_eq > 0:
         peringatkan(
@@ -622,9 +753,32 @@ def _periksa_timbunan_ringan(
         )
 
 
+def _periksa_geofoam(
+    t: TekananTanah, dipilih: list[str], peringatkan: Callable[[str, str], None]
+) -> None:
+    if t.geofoam_sudut_deg <= t.phi_deg:
+        peringatkan(
+            "geofoam_sudut_deg",
+            f"Galian {t.geofoam_sudut_deg:g} derajat tidak lebih curam dari phi' = "
+            f"{t.phi_deg:g}: tekanan tanah asli dianggap nol. Buktikan stabilitas lerengnya.",
+        )
+    if "D" in dipilih:
+        peringatkan(
+            "metode_lateral",
+            "Varian Diam (D) tidak dihitung: NCHRP 529 hanya memakai tekanan aktif. Matikan "
+            "varian D pada TA di halaman Load Case.",
+        )
+    if t.muka_air_m:
+        peringatkan(
+            "muka_air_m",
+            "Gaya angkat pada geofoam tidak dihitung: periksa bahaya terapung secara terpisah.",
+        )
+
+
 def hitung(p: Proyek) -> HasilTanah:
     """Seluruh varian TA yang dipilih di load case TA."""
-    t = p.tekanan_tanah
+    t = tanah_efektif(p.tekanan_tanah)
+    geofoam = t.metode_lateral == "geofoam"
     lc = p.load_cases.get("TA")
     dipilih = [v for v in URUTAN_VARIAN if lc is None or v in lc.varian]
     peringatan: list[Peringatan] = []
@@ -635,9 +789,13 @@ def hitung(p: Proyek) -> HasilTanah:
     fluida = t.metode_lateral == "fluida_ekivalen"
     d = data_tanah()
 
-    koef: dict[str, float] = {"k0": k0(t.phi_deg, t.ocr)}
+    koef: dict[str, float] = {} if geofoam else {"k0": k0(t.phi_deg, t.ocr)}
     try:
-        koef["ka"] = ka_coulomb(t.phi_deg, t.delta_deg, t.beta_deg, t.theta_deg)
+        koef["ka"] = (
+            ka_geofoam(t.phi_deg, t.geofoam_sudut_deg)
+            if geofoam
+            else ka_muka(t.phi_deg, t.delta_deg, t.beta_deg, t.theta_deg)
+        )
     except GeometriTidakValid as exc:
         peringatkan("beta_deg" if t.beta_deg > t.phi_deg else "theta_deg", str(exc))
 
@@ -687,10 +845,17 @@ def hitung(p: Proyek) -> HasilTanah:
             )
     h_eq = heq(t)
     _periksa_timbunan_ringan(t, h_eq, peringatkan)
+    if geofoam:
+        _periksa_geofoam(t, dipilih, peringatkan)
 
     varian: list[HasilVarian] = []
     for v in dipilih:
-        if v == "A" and (fluida or "ka" in koef):
+        if geofoam and v in ("A", "D", "V"):
+            if v == "A" and "ka" in koef:
+                varian.append(_lateral_geofoam(t, koef["ka"], h_eq))
+            elif v == "V" and t.lebar_tumit_m > 0:
+                varian.append(_vertikal_geofoam(t))
+        elif v == "A" and (fluida or "ka" in koef):
             varian.append(_lateral(t, "A", koef.get("ka", 0.0), fluida, h_eq))
         elif v == "D":
             varian.append(_lateral(t, "D", koef["k0"], fluida, h_eq))
@@ -707,7 +872,8 @@ def hitung(p: Proyek) -> HasilTanah:
 
 def _hitung_gempa(p: Proyek, koef: dict[str, float], peringatkan: Any) -> HasilVarian | None:
     """Koefisien Mononobe-Okabe (dicatat di ``koef``) dan varian AE."""
-    t = p.tekanan_tanah
+    t = tanah_efektif(p.tekanan_tanah)
+    geofoam = t.metode_lateral == "geofoam"
     if "ka" not in koef:
         return None  # ka Coulomb tidak terdefinisi: peringatannya sudah ada
     a_s, _ = as_gempa(p)
@@ -721,7 +887,10 @@ def _hitung_gempa(p: Proyek, koef: dict[str, float], peringatkan: Any) -> HasilV
             "inkremen tekanan tanah gempa menjadi nol.",
         )
     try:
-        k_ae = kae_mononobe_okabe(t.phi_deg, t.delta_deg, t.beta_deg, 90.0 - t.theta_deg, theta_s)
+        if geofoam:
+            k_ae = kae_muka(t.phi_deg, t.phi_deg, 0.0, t.geofoam_sudut_deg, theta_s)
+        else:
+            k_ae = kae_muka(t.phi_deg, t.delta_deg, t.beta_deg, t.theta_deg, theta_s)
     except GeometriTidakValid as exc:
         peringatkan("sumber_as", str(exc))
         return None
@@ -732,6 +901,12 @@ def _hitung_gempa(p: Proyek, koef: dict[str, float], peringatkan: Any) -> HasilV
         peringatkan(
             "kv",
             "E_AE lebih kecil dari E_A statik (pengaruh k_v); inkremen dinamis diambil nol.",
+        )
+    if geofoam and kh > math.tan(_rad(DELTA_GEOFOAM_DEG)):
+        peringatkan(
+            "sumber_as",
+            f"k_h = {kh:.2f} melebihi tahanan geser geofoam tan {DELTA_GEOFOAM_DEG:g} = 0.58: "
+            "gaya inersia perkerasan harus ditambahkan (NCHRP 529 Bab 6.3).",
         )
     if t.muka_air_m is not None:
         peringatkan(
@@ -769,8 +944,8 @@ def rekap_tanah(p: Proyek, hanya_aktif: bool = False) -> list[dict[str, Any]]:
                     "komponen": k.label,
                     "kode_komponen": k.kode,
                     "arah": "vertikal" if vertikal else "horizontal",
-                    "simbol_k": hv.simbol_k,
-                    "k": hv.k,
+                    "simbol_k": k.koefisien[0] if k.koefisien else hv.simbol_k,
+                    "k": k.koefisien[1] if k.koefisien else hv.k,
                     "p_atas_kpa": p_atas,
                     "p_bawah_kpa": p_bawah,
                     # Tekanan x lebar tinjau B: beban garis sepanjang tinggi dinding.

@@ -28,6 +28,7 @@ from core.loads.tanah import (
     hitung,
     segmen_lateral,
     sudut_resultan,
+    tanah_efektif,
 )
 from core.models import Proyek, TekananTanah
 
@@ -40,6 +41,8 @@ class Palet:
     beton: str
     tanah: str
     air: str
+    geofoam: str
+    perkerasan: str
     komponen: dict[str, str]
 
 
@@ -51,6 +54,9 @@ _KOMPONEN = {
     "pasif": "#2f9e44",
     "berat_tumit": "#c2255c",
     "gempa": "#e03131",
+    "tanah_asli": "#b5762b",
+    "perkerasan": "#5c677d",
+    "berat_geofoam": "#c2255c",
 }
 TERANG = Palet(
     garis="#343a40",
@@ -59,6 +65,8 @@ TERANG = Palet(
     beton="#ced4da",
     tanah="#f1e3c8",
     air="#1c7ed6",
+    geofoam="#e7f0fb",
+    perkerasan="#adb5bd",
     komponen=_KOMPONEN,
 )
 GELAP = Palet(
@@ -68,7 +76,16 @@ GELAP = Palet(
     beton="#495057",
     tanah="#5c4a2e",
     air="#4dabf7",
-    komponen={**_KOMPONEN, "tanah": "#e0a458", "timbunan": "#9775fa", "air": "#4dabf7"},
+    geofoam="#2b4a6b",
+    perkerasan="#6c757d",
+    komponen={
+        **_KOMPONEN,
+        "tanah": "#e0a458",
+        "timbunan": "#9775fa",
+        "air": "#4dabf7",
+        "tanah_asli": "#e0a458",
+        "perkerasan": "#adb5bd",
+    },
 )
 
 LEBAR_PX = 760
@@ -118,15 +135,31 @@ class _Kanvas:
         )
 
     def teks(
-        self, x: float, y: float, isi: str, warna: str, ukuran: int = 12, jangkar: str = "start"
+        self,
+        x: float,
+        y: float,
+        isi: str,
+        warna: str,
+        ukuran: int = 12,
+        jangkar: str = "start",
+        latar: str = "",
     ) -> None:
+        """Teks; ``latar`` memberi tepi berwarna agar terbaca di atas garis."""
         # Perkiraan lebar teks proporsional: ~0,56 x ukuran huruf per karakter.
         lebar = 0.56 * ukuran * len(isi)
         geser = {"start": 1.0, "middle": 0.5}.get(jangkar, 0.0)
         self.kanan_teks = max(self.kanan_teks, x + geser * lebar)
+        # Tepi digambar sebagai teks tersendiri: tidak semua perender kenal paint-order.
+        if latar:
+            self._tulis(x, y, isi, latar, ukuran, jangkar, f"stroke='{latar}' stroke-width='4' ")
+        self._tulis(x, y, isi, warna, ukuran, jangkar)
+
+    def _tulis(
+        self, x: float, y: float, isi: str, warna: str, ukuran: int, jangkar: str, tepi: str = ""
+    ) -> None:
         self.tambah(
             f"<text x='{x:.1f}' y='{y:.1f}' fill='{warna}' font-size='{ukuran}' {FONT} "
-            f"text-anchor='{jangkar}'>{escape(isi)}</text>"
+            f"{tepi}text-anchor='{jangkar}'>{escape(isi)}</text>"
         )
 
     def panah(
@@ -215,6 +248,9 @@ def _ukur(t: TekananTanah) -> _Ukur:
     x_bel = t.lebar_kaki_m + t.tebal_dinding_m
     x_atas = x_bel + t.geser_puncak_m
     x_kanan = l_tel + max(0.6 * t.tinggi_m, 1.0)
+    if t.metode_lateral == "geofoam":
+        # Garis galian terlihat sampai permukaan, kecuali bila sangat landai.
+        x_kanan += min(t.tinggi_m / math.tan(math.radians(t.geofoam_sudut_deg)), 2.0 * t.tinggi_m)
     naik = min((x_kanan - x_atas) * math.tan(math.radians(t.beta_deg)), 0.6 * t.tinggi_m)
     return _Ukur(
         l_tel,
@@ -251,6 +287,8 @@ def _penampang(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet, kiri_m: float)
         pal.garis,
         stroke_width="1.2",
     )
+    if t.metode_lateral == "geofoam":
+        _geofoam(k, t, u, pal)
     if t.tinggi_pasif_m > 0:
         k.poligon(
             [
@@ -305,6 +343,103 @@ def _penampang(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet, kiri_m: float)
         k.poligon([(xa - 6, ya - 10), (xa + 6, ya - 10), (xa, ya - 1)], pal.air, pal.air)
 
 
+def _geofoam(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
+    """Blok EPS bertangga di atas tumit, perkerasan, dan garis galian tanah asli."""
+    cot = 1.0 / math.tan(math.radians(t.geofoam_sudut_deg))
+    y_eps = t.tinggi_m - t.geofoam_perkerasan_m
+
+    def galian(y: float) -> float:
+        return min(u.l_telapak + y * cot, u.x_kanan)
+
+    n = min(max(round((y_eps - t.tebal_telapak_m) / 0.75), 2), 14)
+    tebal = (y_eps - t.tebal_telapak_m) / n
+    panjang = 2.4  # panjang blok EPS yang lazim
+    for i in range(n):
+        y1 = t.tebal_telapak_m + i * tebal
+        x1, x2 = k.x(u.x_belakang), k.x(galian(y1))
+        ya, yb = k.y(y1), k.y(y1 + tebal)
+        k.poligon(
+            [(x1, ya), (x2, ya), (x2, yb), (x1, yb)], pal.geofoam, pal.redup, stroke_width="0.8"
+        )
+        # Sambungan tegak antarblok diselang-seling tiap lapis.
+        x = u.x_belakang + (panjang if i % 2 == 0 else panjang / 2)
+        while x < galian(y1) - 0.3:
+            k.garis(k.x(x), ya, k.x(x), yb, pal.redup, stroke_width="0.8")
+            x += panjang
+    k.poligon(
+        [
+            (k.x(u.x_belakang), k.y(y_eps)),
+            (k.x(u.x_kanan), k.y(y_eps)),
+            (k.x(u.x_kanan), k.y(t.tinggi_m)),
+            (k.x(u.x_belakang), k.y(t.tinggi_m)),
+        ],
+        pal.perkerasan,
+        pal.garis,
+        stroke_width="0.8",
+    )
+    xg = galian(y_eps)
+    k.garis(
+        k.x(u.l_telapak),
+        k.y(0),
+        k.x(xg),
+        k.y((xg - u.l_telapak) / cot if cot > 1e-9 else y_eps),
+        pal.komponen["tanah_asli"],
+        stroke_width="2.2",
+    )
+
+
+def _label_geofoam(k: _Kanvas, t: TekananTanah, u: _Ukur, pal: Palet) -> None:
+    """Keterangan metode geofoam: bahan, sudut galian, dan arah P_A."""
+    sudut = t.geofoam_sudut_deg
+    cot = 1.0 / math.tan(math.radians(sudut))
+    y_eps = t.tinggi_m - t.geofoam_perkerasan_m
+    warna = pal.komponen["tanah_asli"]
+
+    # Sudut galian di ujung tumit, dari horizontal dasar.
+    x0, y0 = k.x(u.l_telapak), k.y(0)
+    r = 38.0
+    _busur(k, x0, y0, r, 0.0, sudut, pal.teks)
+    miring = "tegak" if cot < 1e-6 else f"1V : {angka(cot, 2)}H"
+    k.teks(
+        x0 + r + 6,
+        y0 - 7,
+        f"θ galian = {angka(sudut, 0)}° ({miring})",
+        pal.teks,
+        11,
+        latar=pal.tanah,
+    )
+
+    # P_A tanah asli pada H/3, mendatar seperti yang diteruskan ke dinding.
+    if sudut > t.phi_deg:
+        y_p = t.tinggi_m / 3
+        xp = min(k.x(u.l_telapak + y_p * cot), k.x(u.x_kanan) - 60)
+        k.panah(xp + 52, k.y(y_p), xp + 2, k.y(y_p), warna, 1.8)
+        k.teks(xp + 56, k.y(y_p) + 4, "P_A", pal.teks, 12, latar=pal.tanah)
+
+    # Nama bahan: geofoam di tengah lapis atas, tanah asli di kanan garis galian.
+    y_n = t.tebal_telapak_m + 0.72 * (y_eps - t.tebal_telapak_m)
+    x_n = (u.x_belakang + min(u.l_telapak + y_n * cot, u.x_kanan)) / 2
+    k.teks(k.x(x_n), k.y(y_n) - 2, "Geofoam", pal.teks, 12, "middle", latar=pal.geofoam)
+    k.teks(k.x(x_n), k.y(y_n) + 13, "EPS", pal.teks, 12, "middle", latar=pal.geofoam)
+    k.teks(
+        k.x(u.x_kanan) - 6,
+        k.y(0.62 * t.tinggi_m),
+        "Tanah asli",
+        pal.teks,
+        12,
+        "end",
+        latar=pal.tanah,
+    )
+    # Tebal perkerasan di dalam penampang, dengan keterangan di atas permukaan.
+    k.teks(
+        k.x(u.x_belakang) + 4,
+        k.y(t.tinggi_m) - 8,
+        f"perkerasan {angka(t.geofoam_perkerasan_m, 2)} m",
+        pal.teks,
+        11,
+    )
+
+
 def _skala(t: TekananTanah, u: _Ukur, lebar_px: float, tinggi_px: float, kiri_m: float) -> float:
     lebar_m = u.x_kanan + kiri_m
     tinggi_m = u.y_permukaan_kanan
@@ -313,11 +448,13 @@ def _skala(t: TekananTanah, u: _Ukur, lebar_px: float, tinggi_px: float, kiri_m:
 
 def svg_geometri(t: TekananTanah, pal: Palet = TERANG) -> str:
     """Penampang abutmen berdimensi dari masukan halaman Tekanan Tanah."""
+    t = tanah_efektif(t)
+    geofoam = t.metode_lateral == "geofoam"
     u = _ukur(t)
     kiri_m = max(0.25 * t.tinggi_m, 1.0) if t.tinggi_pasif_m > 0 else 0.3
     s = _skala(t, u, 470, 300, kiri_m)
     kiri_px = 95.0
-    atas_px = 40.0
+    atas_px = 56.0 if geofoam else 40.0
     k = _Kanvas(s, kiri_px + kiri_m * s, atas_px + u.y_permukaan_kanan * s)
     _penampang(k, t, u, pal, kiri_m)
 
@@ -366,11 +503,15 @@ def svg_geometri(t: TekananTanah, pal: Palet = TERANG) -> str:
         k.dimensi(
             xw, k.y(0), xw, k.y(t.muka_air_m), f"muka air {angka(t.muka_air_m, 2)} m", pal.air
         )
-    _sudut(k, t, u, pal)
+    if geofoam:
+        _label_geofoam(k, t, u, pal)
+    else:
+        _sudut(k, t, u, pal)
     k.teks(
         k.x(u.x_kanan) - 4,
-        k.y(u.y_permukaan_kanan) - 8,
-        f"γ = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {angka(t.phi_deg, 0)}°",
+        k.y(u.y_permukaan_kanan) - (24 if geofoam else 8),
+        ("tanah asli: " if geofoam else "")
+        + f"γ = {angka_gamma(t.gamma_kn_m3)} kN/m³, φ' = {angka(t.phi_deg, 0)}°",
         pal.teks,
         11,
         "end",
@@ -382,8 +523,8 @@ def svg_geometri(t: TekananTanah, pal: Palet = TERANG) -> str:
         if t.beban_hidup != "tidak":
             teks.append("beban lalu lintas")
         k.teks(
-            k.x(u.l_telapak),
-            k.y(u.y_permukaan_kanan) - 24,
+            k.x(u.x_belakang) + 4 if geofoam else k.x(u.l_telapak),
+            k.y(u.y_permukaan_kanan) - (40 if geofoam else 24),
             " + ".join(teks),
             pal.komponen["beban_hidup"],
             11,
@@ -502,7 +643,7 @@ def svg_beban(
     antarmuka dapat menampilkan nilai pada ketinggian yang ditunjuk. ``penanda_m``:
     garis penanda pada elevasi itu (m dari dasar fondasi). Keduanya tidak dipakai PDF.
     """
-    t = p.tekanan_tanah
+    t = tanah_efektif(p.tekanan_tanah)
     hasil = hasil or hitung(p)
     segmen = segmen_lateral(p, keadaan, hasil) if pisah else []
     tf = t.tebal_telapak_m
@@ -682,7 +823,7 @@ def svg_beban(
             11,
             "end",
         )
-        if lateral.catatan and keadaan.startswith("ultimit"):
+        if lateral.varian == "D" and lateral.catatan and keadaan.startswith("ultimit"):
             k.teks(
                 10,
                 34,
@@ -741,7 +882,7 @@ def svg_beban(
 
     if vertikal:
         kv = vertikal.komponen[0]
-        warna = pal.komponen["berat_tumit"]
+        warna = pal.komponen[kv.kode]
         w_tumit = vertikal.nilai(kv, keadaan)
         xv = k.x(kv.lengan_m)
         ya = k.y(u.y_permukaan_kanan) - 24
@@ -761,7 +902,7 @@ def svg_beban(
     if pasif:
         tampil.append("pasif")
     if vertikal:
-        tampil.append("berat_tumit")
+        tampil += [kp.kode for kp in vertikal.komponen]
     ly = max(k.y(0) + 56 + (16 if pisah and pasif else 0), y_teks_bawah + 24)
     lx = 10.0
     for kode in tampil:

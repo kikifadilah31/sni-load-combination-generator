@@ -36,6 +36,14 @@ BANTUAN = {
     "kv": "SNI 2833: umumnya diambil 0",
     "as_manual": "percepatan puncak di permukaan, dalam g",
     "qs_kpa": "beban mati di atas urukan, mis. perkerasan atau pelat injak",
+    "geofoam_sudut_deg": "dari horizontal, mulai dari ujung tumit; 90 = tegak",
+    "geofoam_perkerasan_m": "seluruh lapisan di atas geofoam",
+    "geofoam_gamma_kn_m3": "NCHRP 529: 1 kN/m³, termasuk serapan air",
+}
+#: Keterangan yang berbeda pada metode Geofoam.
+BANTUAN_GEOFOAM = {
+    "phi_deg": "sudut geser efektif tanah asli",
+    "qs_kpa": "beban mati lain; perkerasan sudah diisi di tab Tanah",
 }
 
 
@@ -91,8 +99,11 @@ def _info(field: str) -> None:
         ):
             ui.icon("warning", size="xs").classes("mt-[2px]")
             ui.label(teks).classes("text-xs")
-    if not pesan and field in BANTUAN:
-        ui.label(BANTUAN[field]).classes("teks-bantu")
+    bantuan = BANTUAN
+    if SESI.proyek.tekanan_tanah.metode_lateral == "geofoam":
+        bantuan = BANTUAN | BANTUAN_GEOFOAM
+    if not pesan and field in bantuan:
+        ui.label(bantuan[field]).classes("teks-bantu")
 
 
 def _angka(field: str, label: str, suffix: str = "", **opsi: Any) -> ui.number:
@@ -266,6 +277,10 @@ FIELD_TAB = {
         "theta_deg",
         "metode_lateral",
         "tanah_fluida",
+        "geofoam_sudut_deg",
+        "geofoam_perkerasan_m",
+        "geofoam_gamma_perkerasan_kn_m3",
+        "geofoam_gamma_kn_m3",
     ),
     "beban": ("qs_kpa", "beban_hidup", "jarak_tepi_lalu_lintas_m"),
     "air": (
@@ -320,16 +335,55 @@ def _isian_geometri() -> None:
 
 
 def _isian_tanah() -> None:
-    t = SESI.proyek.tekanan_tanah
-    k.bagian("Tanah urukan", "Ps.7.4.4.6 - 7.4.4.7")
+    k.bagian("Metode tekanan lateral", "Ps.7.4.4.9, Tabel 7; NCHRP 529")
+    _pilihan("metode_lateral", LABEL_METODE_LATERAL, "Metode")
+    with ui.column().classes("w-full gap-3") as khusus_fluida:
+        _pilihan("tanah_fluida", LABEL_TANAH_FLUIDA, "Tipe tanah (fluida ekivalen)")
+    with ui.column().classes("w-full gap-3").mark("tanah-geofoam") as khusus_geofoam:
+        k.bagian(
+            "Geofoam",
+            "NCHRP Report 529 Bab 6",
+            "- Dinding dianggap tegak dan permukaan datar.\n"
+            "- Berat jenis dan φ' di bawah adalah milik **tanah asli** di belakang geofoam.\n"
+            "- Tekanan perkerasan, q_s, dan beban hidup = 1/10 tegangan vertikalnya.\n"
+            "- Tekanan tanah asli diteruskan penuh ke dinding.\n"
+            "- Hanya kondisi aktif yang dihitung.",
+        )
+        with _baris():
+            _angka("geofoam_sudut_deg", "Sudut galian tanah asli", "°")
+            _angka("geofoam_gamma_kn_m3", "γ geofoam", "kN/m³")
+        with _baris():
+            _angka("geofoam_perkerasan_m", "Tebal perkerasan", "m")
+            _angka("geofoam_gamma_perkerasan_kn_m3", "γ perkerasan", "kN/m³")
+        k.bagian("Tanah asli di belakang geofoam")
+    with ui.column().classes("w-full") as judul_urukan:
+        k.bagian("Tanah urukan", "Ps.7.4.4.6 - 7.4.4.7")
     with _baris():
-        # Tanpa batas bawah: timbunan ringan (geofoam) < 1 kN/m³ sah, dan 0 ditolak model
-        # dengan pesan, bukan diganti diam-diam saat kursor keluar.
+        # Tanpa batas bawah: timbunan ringan < 1 kN/m³ sah, dan 0 ditolak model dengan pesan, bukan
+        # diganti diam-diam saat kursor keluar.
         _angka("gamma_kn_m3", "γ_s", "kN/m³")
         _angka("gamma_sat_kn_m3", "γ_sat", "kN/m³", min=1)
     with _baris():
         _angka("phi_deg", "φ'", "°", min=1, max=89)
-        _angka("ocr", "OCR", "", min=1)
+        with ui.element("div").classes("flex-1") as kolom_ocr:
+            _angka("ocr", "OCR", "", min=1)
+    with ui.column().classes("w-full gap-3") as khusus_urukan:
+        _sudut_urukan()
+
+    def tampil_metode() -> None:
+        metode = SESI.proyek.tekanan_tanah.metode_lateral
+        khusus_fluida.set_visibility(metode == "fluida_ekivalen")
+        khusus_geofoam.set_visibility(metode == "geofoam")
+        for elemen in (judul_urukan, kolom_ocr, khusus_urukan):
+            elemen.set_visibility(metode != "geofoam")
+
+    tampil_metode()
+    SESI.dengar_untuk(khusus_geofoam, tampil_metode)
+
+
+def _sudut_urukan() -> None:
+    """Tabel 6 dan sudut delta, beta, theta; tidak dipakai metode Geofoam."""
+    t = SESI.proyek.tekanan_tanah
     k.bagian(
         "Sudut dinding dan urukan",
         "Tabel 6",
@@ -361,9 +415,6 @@ def _isian_tanah() -> None:
         _angka("delta_deg", "δ", "°", min=0, max=89)
         _angka("beta_deg", "β urukan", "°", min=0, max=89)
         _angka("theta_deg", "θ dinding", "°", min=1, max=180)
-    k.bagian("Metode tekanan lateral", "Ps.7.4.4.9, Tabel 7")
-    _pilihan("metode_lateral", LABEL_METODE_LATERAL, "Metode")
-    _pilihan("tanah_fluida", LABEL_TANAH_FLUIDA, "Tipe tanah (fluida ekivalen)")
 
 
 def _isian_beban() -> None:

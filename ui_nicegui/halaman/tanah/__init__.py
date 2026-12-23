@@ -24,6 +24,7 @@ RUMUS = (
     "ta_ka",
     "ta_kp",
     "ta_fluida",
+    "ta_geofoam",
     "ta_timbunan",
     "ta_beban_hidup",
     "ta_gempa_kae",

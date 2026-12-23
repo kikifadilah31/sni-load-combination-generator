@@ -17,8 +17,8 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.21"
-TOOL_VERSION = "2.7.2"
+SCHEMA_VERSION = "1.22"
+TOOL_VERSION = "2.8.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -46,7 +46,7 @@ VarianEUN = Literal["gaya", "deformasi"]
 VarianGammaP = Literal["biasa", "terkurangi"]
 KeadaanBatas = Literal["ultimit", "ekstrem", "layan", "fatik"]
 SumberBeban = Literal["statik", "construction_stage"]
-MetodeLateral = Literal["koefisien", "fluida_ekivalen"]
+MetodeLateral = Literal["koefisien", "fluida_ekivalen", "geofoam"]
 TanahFluida = Literal["lepas", "medium", "padat"]
 ModeKp = Literal["rumus", "grafik", "manual"]
 BebanHidupTanah = Literal["tabel_8", "tabel_9", "tebal_0_7", "tidak"]
@@ -620,7 +620,7 @@ class TekananTanah(Basis):
     phi_deg: float = Field(default=30.0, gt=0, lt=90)
     ocr: float = Field(default=1.0, ge=1)
     #: Sudut geser dinding delta, kemiringan urukan beta, sudut dinding
-    #: belakang theta terhadap horizontal (Gambar 1).
+    #: belakang theta dari horizontal di sisi urukan (theta Gambar 1 = 180 - theta ini).
     delta_deg: float = Field(default=0.0, ge=0, lt=90)
     beta_deg: float = Field(default=0.0, ge=0, lt=90)
     theta_deg: float = Field(default=90.0, gt=0, le=180)
@@ -629,6 +629,14 @@ class TekananTanah(Basis):
 
     metode_lateral: MetodeLateral = "koefisien"
     tanah_fluida: TanahFluida = "medium"
+
+    #: Metode geofoam (NCHRP Report 529 Bab 6): blok EPS di belakang dinding tegak.
+    #: gamma_s dan phi' menjadi milik tanah asli di belakang geofoam. Sudut galian
+    #: tanah asli diukur dari horizontal, mulai dari ujung tumit (90 = tegak).
+    geofoam_sudut_deg: float = Field(default=45.0, gt=0, le=90)
+    geofoam_perkerasan_m: float = Field(default=0.61, gt=0)
+    geofoam_gamma_perkerasan_kn_m3: float = Field(default=20.0, gt=0)
+    geofoam_gamma_kn_m3: float = Field(default=1.0, gt=0)
 
     #: Tekanan pasif di depan dinding (tanah di atas kaki).
     kp_mode: ModeKp = "rumus"
@@ -660,6 +668,11 @@ class TekananTanah(Basis):
             raise ValueError("Berat jenis jenuh harus lebih besar dari berat jenis air.")
         if self.tebal_telapak_m >= self.tinggi_m:
             raise ValueError("Tebal telapak harus lebih kecil dari tinggi dinding H.")
+        if (
+            self.metode_lateral == "geofoam"
+            and self.geofoam_perkerasan_m >= self.tinggi_m - self.tebal_telapak_m
+        ):
+            raise ValueError("Perkerasan harus lebih tipis dari tinggi dinding di atas telapak.")
         if self.muka_air_m is not None and self.muka_air_m > self.tinggi_m:
             raise ValueError("Muka air tidak boleh di atas permukaan tanah (lebih dari H).")
         geser = self.geser_puncak_m
@@ -682,7 +695,7 @@ class TekananTanah(Basis):
         """Geser horizontal puncak muka belakang terhadap dasarnya (m).
 
         h cot theta, h = H - tebal telapak. Negatif bila theta > 90 (puncak
-        condong ke arah kaki, Gambar 1), positif bila theta < 90.
+        condong ke arah kaki), positif bila theta < 90.
         """
         if self.theta_deg == 90:
             return 0.0
