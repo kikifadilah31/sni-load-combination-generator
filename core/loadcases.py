@@ -149,7 +149,7 @@ def bangun(proyek: Proyek, daftar_pola: list[str]) -> Registry:
         dimensi = info.get("dimensi")
 
         # -- beban hidup: satu load case per pola papan catur ---------------
-        if dimensi == "pola" and lc.ikut_pola:
+        if dimensi == "pola":
             for i, pola in enumerate(daftar_pola, start=1):
                 span = ", ".join(str(b) for b in bentang_terbeban(pola))
                 ket = f"{lc.deskripsi} - pola {pola} (bentang {span})"

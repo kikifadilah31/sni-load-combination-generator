@@ -302,9 +302,7 @@ supaya tetap terlihat saat bekerja offline.
 | OQ-3 | Ambang peringatan jumlah kombinasi 1.000 | [#5](https://github.com/kikifadilah31/sni-load-combination-generator/issues/5) |
 | OQ-4 | Gempa response spectrum dengan ekspansi tanda | [#6](https://github.com/kikifadilah31/sni-load-combination-generator/issues/6) |
 | OQ-5 | Skenario penurunan diekspansi silang penuh, hanya kombinasi layan | [#7](https://github.com/kikifadilah31/sni-load-combination-generator/issues/7) |
-| OQ-6 | ASD masuk tab `GEN`, `ASD_EQ` hanya target fondasi | [#8](https://github.com/kikifadilah31/sni-load-combination-generator/issues/8) |
 | OQ-7 | Posisi kritis BGT kedua ditentukan manual | [#9](https://github.com/kikifadilah31/sni-load-combination-generator/issues/9) |
-| OQ-8 | `TA` tidak ikut pola papan catur | [#10](https://github.com/kikifadilah31/sni-load-combination-generator/issues/10) |
 | OQ-9 | CSV panjang elemen terurut sepanjang sumbu jembatan | [#11](https://github.com/kikifadilah31/sni-load-combination-generator/issues/11) |
 | OQ-11 | BTR pada kriteria rem 5 % memakai lebar satu lajur 2,75 m | [#12](https://github.com/kikifadilah31/sni-load-combination-generator/issues/12) |
 | OQ-12 | Dasar gaya sentrifugal: berat truk 500 kN, bukan BTR + BGT | [#13](https://github.com/kikifadilah31/sni-load-combination-generator/issues/13) |
@@ -325,6 +323,12 @@ supaya tetap terlihat saat bekerja offline.
 
 Nomor OQ adalah ID tetap: OQ yang terjawab tidak membuat nomor lain bergeser
 (OQ-10, OQ-18, OQ-21, dan OQ-22 sudah terjawab dan pindah ke *Format MCT yang sudah terbukti*).
+OQ-6 dan OQ-8 juga sudah diputuskan. OQ-6: kombinasi ASD **hanya untuk fondasi**, lihat
+[ketentuan pedoman](#ketentuan-pedoman-no-13pbm2025). OQ-8: tekanan tanah `TA` **tidak ikut** pola papan catur, jadi load
+case-nya hanya per varian (`TA_V`, `TA_A`, `TA_P`, `TA_D`). Sebaliknya, beban hidup (TD, TT, TB,
+TR, TP) **selalu** ikut pola di halaman Pola Pembebanan; untuk membebani semua bentang
+sekaligus, pakai pola kustom `111`. Pilihan `ikut_pola` dihapus di skema 1.25, dan berkas lama
+yang mematikannya kembali mengikuti pola.
 
 Lihat [`core/mct/templates/README.md`](core/mct/templates/README.md) untuk cara
 memasang hasil export MIDAS NX asli sebagai acuan format.
@@ -343,8 +347,13 @@ Semuanya **nonaktif secara default** dan dipilih pengguna:
 | `FT_INF` | Fatik infinit: faktor beban hidup fatik **0,75 → 1,50** | 5.1.5(b) |
 | `EQV` | Gempa vertikal ekivalen **±25 % DL** (DL = MS + MA), token `_VP` / `_VN` | 5.1.7.1(e) |
 
-Dua catatan penting:
+Catatan penting:
 
+- `ASD_NG` dan `ASD_EQ` **hanya untuk daya dukung fondasi**. Keduanya ditulis ke tab `GEN` saja,
+  supaya tidak ikut desain beton atau baja struktur atas dan pilar di MIDAS, dan `ASD_EQ` hanya
+  dibuat untuk target gempa bertanda **Fondasi (ASD)**. Versi 1.1 sampai 2.12 keliru menulis
+  `ASD_EQ` ke tab `CONC` dan `ASD_NG` ke `GEN` + `CONC` pada proyek baru; berkas yang masih
+  memakai bawaan itu dikoreksi saat dibuka (skema 1.25).
 - `ASD_EQ` mewarisi **γ_p ultimit** Ekstrem I (γ_MS = 1,30 untuk beton cor di
   tempat), bukan γ_p layan. Versi 1.0 keliru memakai γ_p layan mengikuti Excel
   V0.5 dan memberi hasil terlalu ringan.
@@ -1319,7 +1328,7 @@ berubah diam-diam.
 
 **ASD dengan gempa hanya untuk fondasi.** Kombinasi `ASD_EQ` (Pedoman
 13/P/BM/2025 Ps.5.1.5(e)) dipakai untuk daya dukung fondasi, jadi hanya
-diekspansi ke target desain gempa yang dicentang **Ikut ASD** di halaman Gempa —
+diekspansi ke target desain gempa yang dicentang **Fondasi (ASD)** di halaman Gempa —
 bawaannya `PDS`. Berkas proyek lama dimigrasi dengan menandai target bernama
 `PDS`; bila tidak ada, validator **V-20** memperingatkan bahwa tidak satu pun
 kombinasi ASD_EQ dibuat.

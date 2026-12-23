@@ -478,7 +478,8 @@ tipe_beban:
 
 # Tipe beban yang dianggap "beban hidup" untuk keperluan gamma_TG
 # (0,50 untuk layan DENGAN beban hidup, 1,00 tanpa beban hidup) dan
-# untuk penerapan pola papan catur (PRD F-4.6).
+# untuk penerapan pola papan catur (PRD F-4.6). TA sengaja tidak termasuk:
+# tekanan tanah tidak ikut pola papan catur (OQ-8, sudah diputuskan).
 grup_beban_hidup: [TD, TT, TB, TR, TP]
 grup_gamma_p: [MS, MA, TA, PR, PR_SEC, PL, SH]
 
@@ -753,6 +754,9 @@ kombinasi_dasar:
     nama: "ASD tanpa gempa (cek daya dukung fondasi)"
     # Versi ringkas untuk field DESC MCT, yang panjangnya dibatasi MIDAS.
     nama_mct: "ASD tanpa gempa fondasi"
+    # ASD hanya untuk fondasi (OQ-6, sudah diputuskan): tab General saja, supaya
+    # tidak ikut desain beton / baja struktur atas dan pilar di MIDAS.
+    tab_desain: [GEN]
     turunan_dari: S1
     sumber: "Pedoman No. 13/P/BM/2025 Ps.5.1.5(d)"
     non_sni: true
@@ -762,6 +766,7 @@ kombinasi_dasar:
   ASD_EQ:
     nama: "ASD dengan gempa (cek daya dukung fondasi)"
     nama_mct: "ASD gempa fondasi"
+    tab_desain: [GEN]
     # Hanya target desain gempa bertanda untuk_asd (fondasi) yang diekspansi:
     # ASD dipakai untuk daya dukung fondasi, bukan struktur atas atau pilar.
     target_gempa: untuk_asd

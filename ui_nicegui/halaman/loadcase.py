@@ -44,7 +44,7 @@ def _st() -> dict[str, Any]:
 
 def _punya_rincian(kode: str, info: dict[str, Any]) -> bool:
     """Pada mode hitung, beban tanpa pilihan apa pun tidak perlu tombol rincian."""
-    pilihan = info.get("varian") or info.get("dimensi") in ("penurunan", "pola") or kode == "TA"
+    pilihan = info.get("varian") or info.get("dimensi") == "penurunan"
     return bool(pilihan) or not SESI.hanya_hitung
 
 
@@ -57,7 +57,7 @@ def _ringkas(kode: str, info: dict[str, Any]) -> str:
         bagian.append("varian " + ", ".join(lc.varian) if lc.varian else "tanpa varian (V-09)")
     if info.get("dimensi") == "penurunan":
         bagian.append(f"{lc.jumlah_skenario} skenario")
-    if (info.get("dimensi") == "pola" or kode == "TA") and lc.ikut_pola:
+    if info.get("dimensi") == "pola":
         bagian.append("per pola bentang")
     if SESI.hanya_hitung:
         return " · ".join(bagian)
@@ -188,14 +188,6 @@ def _rinci(
             lambda e: (
                 (_ubah(kode, "jumlah_skenario")(int(e.value)), ringkaskan()) if e.value else None
             )
-        )
-    if info.get("dimensi") == "pola" or kode == "TA":
-        ui.switch("Ikut pola papan catur", value=lc.ikut_pola).on_value_change(
-            lambda e: (_ubah(kode, "ikut_pola")(e), ringkaskan())
-        ).tooltip(
-            "OQ-8: default tidak untuk TA; aktifkan bila tekanan tanah mengikuti lalu lintas."
-            if kode == "TA"
-            else "Satu load case per pola bentang terbeban"
         )
 
     if SESI.hanya_hitung:

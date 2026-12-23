@@ -24,8 +24,8 @@ from pydantic import (
 
 from core import sni_data
 
-SCHEMA_VERSION = "1.24"
-TOOL_VERSION = "2.12.0"
+SCHEMA_VERSION = "1.25"
+TOOL_VERSION = "2.13.0"
 
 MaterialAtas = Literal["baja", "aluminium", "beton_pracetak", "beton_cor_di_tempat", "kayu"]
 KondisiMA = Literal["umum", "umum_utilitas", "khusus_terawasi"]
@@ -166,7 +166,6 @@ class LoadCaseConfig(Basis):
     anal: str = "ST"
     varian: list[str] = Field(default_factory=list)
     jumlah_skenario: int = Field(default=1, ge=1)
-    ikut_pola: bool = False
     #: Hanya berlaku untuk beban dalam ``grup_sumber_cs``. Bila
     #: ``construction_stage``, beban tidak ditulis ke ``*STLDCASE`` dan combo
     #: perantaranya merujuk hasil CS pada :attr:`nama_cs`.
@@ -210,7 +209,6 @@ def default_load_cases() -> dict[str, LoadCaseConfig]:
             anal=str(info["anal"]),
             varian=list(info.get("varian", {}).keys()),
             jumlah_skenario=4 if kode == "ES" else 1,
-            ikut_pola=info.get("dimensi") == "pola",
             nama_cs=list(info.get("nama_cs_default") or []),
         )
     return hasil
@@ -245,7 +243,7 @@ class GempaTarget(Basis):
     rasio_ortogonal_khusus: float | None = None
     aktif: bool = True
     #: Ikut kombinasi ASD dengan gempa (Pedoman 13/P/BM/2025 Ps.5.1.5(e)),
-    #: yang hanya dipakai untuk daya dukung fondasi.
+    #: yang hanya dipakai untuk daya dukung fondasi (OQ-6).
     untuk_asd: bool = False
     #: Pengali R saat konstruksi (PBM 13/P/BM/2025 Ps.5.1.7.2 b.2): pier boleh
     #: paling besar 1,5; sambungan dan box tidak diperbesar (1,0).
@@ -338,11 +336,12 @@ def default_tab_desain() -> dict[str, list[str]]:
     """Tab MIDAS tujuan per kombinasi dasar (PRD F-7.2)."""
     peta: dict[str, list[str]] = {}
     for kode, info in sni_data.kombinasi_dasar().items():
-        if info["keadaan_batas"] in ("ultimit", "ekstrem") or info["keadaan_batas"] == "fatik":
+        if "tab_desain" in info:
+            peta[kode] = list(info["tab_desain"])
+        elif info["keadaan_batas"] in ("ultimit", "ekstrem", "fatik"):
             peta[kode] = ["CONC"]
         else:
             peta[kode] = ["GEN", "CONC"]
-    peta["ASD"] = ["GEN"]  # OQ-6
     return peta
 
 

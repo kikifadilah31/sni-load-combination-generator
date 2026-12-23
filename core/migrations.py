@@ -331,6 +331,28 @@ def _1_23_ke_1_24(data: dict[str, Any]) -> dict[str, Any]:
     return data
 
 
+def _1_24_ke_1_25(data: dict[str, Any]) -> dict[str, Any]:
+    """v1.25: beban hidup selalu ikut pola pembebanan; ``ikut_pola`` dihapus.
+
+    Mematikannya membuat beban itu hilang dari semua kombinasi, dan pada TA
+    sakelarnya tidak pernah berpengaruh (OQ-8).
+
+    Kombinasi ASD hanya untuk fondasi, jadi tabnya ``GEN`` (OQ-6). Bawaan lama
+    keliru menulisnya ke tab Concrete; hanya bawaan itu yang diganti, pilihan
+    lain dari pengguna dibiarkan.
+    """
+    for lc in (data.get("load_cases") or {}).values():
+        if isinstance(lc, dict):
+            lc.pop("ikut_pola", None)
+    tab = (data.get("opsi_kombinasi") or {}).get("tab_desain")
+    if isinstance(tab, dict):
+        tab.pop("ASD", None)
+        for kode, bawaan_lama in (("ASD_EQ", ["CONC"]), ("ASD_NG", ["GEN", "CONC"])):
+            if tab.get(kode) == bawaan_lama:
+                tab[kode] = ["GEN"]
+    return data
+
+
 #: {versi_asal: (versi_tujuan, fungsi)}
 MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.0": ("1.1", _1_0_ke_1_1),
@@ -357,6 +379,7 @@ MIGRASI: dict[str, tuple[str, Callable[[dict[str, Any]], dict[str, Any]]]] = {
     "1.21": ("1.22", _1_21_ke_1_22),
     "1.22": ("1.23", _1_22_ke_1_23),
     "1.23": ("1.24", _1_23_ke_1_24),
+    "1.24": ("1.25", _1_24_ke_1_25),
 }
 
 

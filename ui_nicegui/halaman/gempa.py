@@ -177,9 +177,10 @@ def _tabel_target() -> None:
                 {"field": "permanen", "headerName": "Beban permanen", "editable": True, "flex": 1},
                 {
                     "field": "asd",
-                    "headerName": "ASD",
+                    "headerName": "Fondasi (ASD)",
+                    "headerTooltip": "Target fondasi: hanya target ini yang ikut kombinasi ASD_EQ",
                     "editable": True,
-                    "width": 80,
+                    "width": 125,
                     "cellDataType": "boolean",
                 },
                 {"field": "deskripsi", "headerName": "Deskripsi", "editable": True, "flex": 1},

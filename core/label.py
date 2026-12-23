@@ -301,16 +301,10 @@ ASUMSI_TERBUKA = [
     ("OQ-4", "Analisis gempa response spectrum dengan ekspansi tanda", "halaman Gempa"),
     ("OQ-5", "Skenario penurunan diekspansi silang penuh", "halaman Load Case"),
     (
-        "OQ-6",
-        "Kombinasi ASD gempa masuk tab GEN, hanya target fondasi",
-        "halaman Faktor Beban & Gempa",
-    ),
-    (
         "OQ-7",
         "Posisi kritis BGT kedua ditentukan manual per proyek",
         "halaman Beban Lalu Lintas",
     ),
-    ("OQ-8", "TA tidak ikut pola papan catur", "halaman Load Case"),
     (
         "OQ-9",
         "Elemen pada CSV panjang elemen terurut sepanjang sumbu jembatan",
@@ -414,7 +408,7 @@ ASUMSI_TERBUKA = [
 
 #: Tempat diskusi dan pelacakan tiap asumsi terbuka. Nomor OQ adalah ID tetap;
 #: issue ditutup bila asumsinya terbukti, lalu baris OQ-nya dipindah ke
-#: :data:`FORMAT_TERBUKTI` atau dihapus.
+#: :data:`FORMAT_TERBUKTI` atau dihapus (mis. OQ-6: ASD hanya untuk fondasi).
 URL_ISSUE = "https://github.com/kikifadilah31/sni-load-combination-generator/issues"
 ISSUE_OQ: dict[str, int] = {
     "OQ-1": 1,
@@ -424,9 +418,7 @@ ISSUE_OQ: dict[str, int] = {
     "OQ-3": 5,
     "OQ-4": 6,
     "OQ-5": 7,
-    "OQ-6": 8,
     "OQ-7": 9,
-    "OQ-8": 10,
     "OQ-9": 11,
     "OQ-11": 12,
     "OQ-12": 13,
